@@ -2,6 +2,7 @@ import IsnProofs.Defs
 import IsnProofs.OneWinner
 import IsnProofs.Swap
 import IsnProofs.ParentCounterexample
+import IsnProofs.ReachableParentCounterexample
 import IsnProofs.Containment
 import IsnProofs.Layers
 import IsnProofs.Hints

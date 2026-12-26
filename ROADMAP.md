@@ -219,7 +219,7 @@ Lean 4 proofs in [proofs/](proofs/), one file per section of README VIII. A proo
 - [x] A. Definitions: coordinates, scopes, bodies, winners, prefixes, flattened keys
 - [x] B. One winner
 - [x] C. Swapping neighbours
-- [ ] C. Integrate and check the counterexample to equal readings for scopes disjoint only within the initial parent; shifted reads can use another parent. The existing proof establishes equal readings for scopes disjoint outright, and equal local winners within a parent.
+- [x] C. Integrate and check the counterexample to equal readings for scopes disjoint only within the initial parent; shifted reads can use another parent. The existing proof establishes equal readings for scopes disjoint outright, and equal local winners within a parent.
 - [x] D. Containment
 - [x] E. Layers
 - [x] F. Hints preserve readings, with both merge counterexamples

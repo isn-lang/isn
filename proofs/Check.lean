@@ -22,6 +22,8 @@ import IsnProofs
 #print axioms Isn.swap_reads_iff
 #print axioms Isn.perm_reads_iff
 #print axioms Isn.ParentCounterexample.parent_disjoint_not_sufficient
+#print axioms Isn.ReachableParentCounterexample.overlap_outside_initial
+#print axioms Isn.ReachableParentCounterexample.top_counterexample
 #print axioms Isn.swap_blockRead
 
 -- VIII.D

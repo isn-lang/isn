@@ -26,12 +26,15 @@ The reader has a related reachable example, checked by `tests/parent_swap.rs`:
 Swapping the scopes `[⇒]` and `[1ₜ]` in `s` changes the result from 8 to 9.
 They are disjoint inside the initial parent `[0ₜ]`, but overlap outside it. This
 test is evidence about the reader, not a proof that it implements the Lean model.
+`IsnProofs.ReachableParentCounterexample` also proves both readings from the
+top-level `outer` query for a shallow embedding of that example, and proves
+the initial disjointness and subsequent overlap.
 
 | Section | What is formalized | Limits and assumptions |
 | --- | --- | --- |
 | A — Definitions | Extended rationals, closed scopes, winners, prefixes, plain readings and per-key flattening. | Inputs are already substituted. Catchers, mixed bodies, and the reference reader's loop and empty-prefix diagnostics are outside the model. Blocks take the key reading as a parameter. |
 | B — One winner | Unique maximum and supplying entry; determinism of finished plain reads; one winner per present block key and none in a gap. | No termination assertion; supplying indices refer to the modeled body, not source locations. |
-| C — Swaps | Winner and same-coordinate prefix invariance outside the overlap; guarded plain-read equivalence and disjoint permutations; invariance of flattened key coverage; counterexample to initial-parent disjointness. | Unguarded plain equivalence uses globally disjoint scopes; guarded equivalence tests the overlap within each query's parent. The counterexample's exact initial query has not been shown reachable in the reader. The block equality assumes a key reader that depends only on the local covering entries. |
+| C — Swaps | Winner and same-coordinate prefix invariance outside the overlap; guarded plain-read equivalence and disjoint permutations; invariance of flattened key coverage; top-level counterexample to initial-parent disjointness. | Unguarded plain equivalence uses globally disjoint scopes; guarded equivalence tests the overlap within each query's parent. The original model-only counterexample's exact initial query has not been shown reachable in the reader; the related top-level example is tested separately. The block equality assumes a key reader that depends only on the local covering entries. |
 | D — Containment | A covered path at any depth lies inside its enclosing scopes, including the parent. | This is a statement about scope coverage, not evaluation success. |
 | E — Layers | Winner offsets, prefix behavior, guarded plain-read locality, grouping, and the per-key winner formula. | The block result is about flattened winners. |
 | F — Hints | Core equalities for scope and constant shorthands; wrapper condition and counterexample; plain merge equivalence and counterexamples. | The undefined catcher is not modeled. The wrapper uses a coverage-local key reader. Merge requires ordered endpoints and excludes both same-coordinate self-reads and dependence on progress, including via calls inheriting the clipped span. |

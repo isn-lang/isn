@@ -1502,6 +1502,19 @@ O = S_i \cap S_{i+1} \cap P.
 
 At every $`c \notin O`$, $`E`$ and $`E'`$ choose the same entry, and so does every same-coordinate read beneath it. A finished reading is unchanged when each read of the reordered stream avoids the overlap under that read's own parent. In particular, entries whose scopes are pairwise disjoint outright may be written in any order. Disjointness only within the initial parent is not enough: a shifted read can have a different parent.
 
+For example:
+
+```isn
+s(xₜ) { [⇒]: h(xₜ + 1ₜ) + 1, [1ₜ]: 7 }
+h() { [⇒]: s(1ₜ), [2ₜ]: 7 }
+outer() { [0ₜ]: s(0ₜ) }
+```
+
+`outer` at 0 reads 8; exchanging the two entries of `s` makes it read 9.
+The entries of `s` are disjoint inside the initial parent `[0ₜ]`, but
+overlap at 1 after the read of `h` resets the parent. The reference reader
+example is tested by [parent_swap.rs](tests/parent_swap.rs).
+
 <details>
 <summary>Proof</summary>
 
@@ -1523,6 +1536,10 @@ For blocks, the segments that entries $`i`$ and $`i+1`$ contribute to $`F_k`$ li
 </details>
 
 **Lean.** [Swap.lean](proofs/IsnProofs/Swap.lean): `swap_same_entry`, `swap_read`, `swap_reads_iff`, `perm_reads_iff`, `swap_blockRead`. Within $`P`$, it proves that the same entries win in any order (`perm_same_entry`), and that a reading is unchanged when each read avoids the overlap under its own parent (`swap_read`). Equal readings in any order (`perm_reads_iff`) are proved for scopes disjoint outright. For blocks, the reading of each key may depend only on the entries covering $`c`$.
+
+[ReachableParentCounterexample.lean](proofs/IsnProofs/ReachableParentCounterexample.lean)
+proves the example's top-level readings in the shallow model, not correctness of
+the reader or parser.
 
 ### VIII.D. Containment
 
