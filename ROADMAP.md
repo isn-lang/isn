@@ -14,7 +14,7 @@ ISN is specified in the [README](README.md), and its grammar in [isn.ebnf](isn.e
 
 An item is checked only when it is implemented **and** a test reproduces the behaviour the specification describes.
 
-Bare `t` no longer means the reading coordinate. Where a description needs the position as a value, examples and solvers can pass it as an ordinary input; demonstrations that relied on the former behavior are tracked below.
+Bare `t` no longer means the reading coordinate. Where a description needs the position as a value, examples and solvers can pass it as an ordinary input.
 
 ## Contents
 
