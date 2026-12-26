@@ -276,6 +276,34 @@ enum Cov {
     Maybe(Reading),
 }
 
+enum Winner {
+    Reading(Reading),
+    Tail {
+        inst: Rc<Inst>,
+        upto: usize,
+        clip: Clip,
+        call_span: Span,
+        entry: usize,
+        entry_span: Span,
+        same: bool,
+    },
+}
+
+struct TailFrame {
+    key: String,
+    target_key: String,
+    stream: usize,
+    entry: usize,
+    call_span: Span,
+    entry_span: Span,
+    same: bool,
+}
+
+enum TailCall {
+    Next { inst: Rc<Inst>, call_span: Span },
+    Reading(Reading),
+}
+
 enum Layer<'b> {
     Block { idx: usize, body: &'b Body, clip: Clip, span: Span },
     Maybe { body: Option<&'b Body>, reading: Reading },
@@ -1313,42 +1341,192 @@ impl<'p> Reader<'p> {
         Ok((r, key))
     }
 
-    fn read_stream(&mut self, inst: &Rc<Inst>, c: &Coord, upto: usize, clip: Clip) -> R<(Reading, String)> {
-        let key = format!("{}@{}#{}", inst.key, coord_key(c), upto);
-        if let Some(r) = self.memo.get(&key) {
-            if let Some(execution) = &mut self.execution
-                && let Some(current) = execution.current {
-                    execution.calls[current].cached = true;
+    fn tail_self_call(&mut self, expression: &Expr, frame: &Frame) -> R<Option<TailCall>> {
+        if self.execution.is_some() || self.upflow.is_some() || self.observation.is_some() {
+            return Ok(None);
+        }
+        let mut expression = expression;
+        while let ExprKind::Paren(inner) | ExprKind::Tag(inner, _) = &expression.kind {
+            expression = inner;
+        }
+        let ExprKind::Call(callee, args) = &expression.kind else { return Ok(None) };
+        let ExprKind::Name(name) = &callee.kind else { return Ok(None) };
+        let Some(current) = &frame.inst else { return Ok(None) };
+        let NameResolution::Stream(stream) = self.prog.resolve_name(name, self.param(frame, name).is_some()) else {
+            return Ok(None);
+        };
+        if stream != current.stream
+            || self.prog.streams[stream].params.is_empty()
+            || args.len() != self.prog.streams[stream].params.len()
+        {
+            return Ok(None);
+        }
+
+        let mut vals = Vec::with_capacity(args.len());
+        for argument in args {
+            let stream_arg = if let ExprKind::Name(name) = &argument.kind {
+                match self.param(frame, name) {
+                    Some(Arg::Stream(stream)) => Some(*stream),
+                    None if !RESERVED.contains(&name.as_str()) => self.prog.index.get(name).copied(),
+                    _ => None,
                 }
-            if let Some(upflow) = &mut self.upflow {
-                let cached = upflow.memo.get(&key).copied();
-                if let (Some(current), Some(cached)) = (upflow.stack.last().copied(), cached) {
-                    upflow.nodes[current].cached_from = Some(cached);
+            } else {
+                None
+            };
+            if let Some(stream) = stream_arg {
+                vals.push(Arg::Stream(stream));
+                continue;
+            }
+
+            let reading = self.eval(argument, frame)?;
+            if matches!(&reading, Reading::Error(_)) {
+                return Ok(Some(TailCall::Reading(reading)));
+            }
+            let free = match (&argument.kind, &reading) {
+                (ExprKind::Name(name), Reading::Value { value: Value::Sym(poly), .. }) if poly.is_symbolic() => {
+                    match self.prog.resolve_name(name, self.param(frame, name).is_some()) {
+                        NameResolution::Free => Some(name.clone()),
+                        NameResolution::Input => match self.param(frame, name) {
+                            Some(Arg::Free(original, _)) => Some(original.clone()),
+                            _ => None,
+                        },
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            vals.push(match free {
+                Some(name) => Arg::Free(name, reading),
+                None => Arg::Val(reading),
+            });
+        }
+
+        let key = format!(
+            "{}({})",
+            self.prog.streams[stream].name,
+            vals.iter()
+                .map(|value| match value {
+                    Arg::Val(reading) => reading.key(),
+                    Arg::Stream(stream) => format!("&{}", self.prog.streams[*stream].name),
+                    Arg::Free(name, reading) => format!("&free:{name}:{}", reading.key()),
+                })
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        Ok(Some(TailCall::Next {
+            inst: Rc::new(Inst { stream, args: vals, key }),
+            call_span: expression.span,
+        }))
+    }
+
+    fn read_stream(&mut self, inst: &Rc<Inst>, c: &Coord, upto: usize, clip: Clip) -> R<(Reading, String)> {
+        let root_key = format!("{}@{}#{}", inst.key, coord_key(c), upto);
+        let mut current_inst = inst.clone();
+        let current_c = c.clone();
+        let mut current_upto = upto;
+        let mut current_clip = clip;
+        let mut tail = Vec::new();
+
+        loop {
+            let key = format!("{}@{}#{}", current_inst.key, coord_key(&current_c), current_upto);
+            if let Some(r) = self.memo.get(&key).cloned() {
+                if let Some(execution) = &mut self.execution
+                    && let Some(current) = execution.current {
+                        execution.calls[current].cached = true;
+                    }
+                if let Some(upflow) = &mut self.upflow {
+                    let cached = upflow.memo.get(&key).copied();
+                    if let (Some(current), Some(cached)) = (upflow.stack.last().copied(), cached) {
+                        upflow.nodes[current].cached_from = Some(cached);
+                    }
+                }
+                return Ok(self.finish_tail(r, root_key, tail));
+            }
+            let st = &self.prog.streams[current_inst.stream];
+            if self.active.contains(&key) {
+                let at = current_c.as_ref().map(|p| p.to_string()).unwrap_or_else(|_| "a coordinate with no value".into());
+                let r = Reading::error(st.name_span, format!("a loop at one coordinate: reading `{}` at {at} needs itself", st.name), "this stream");
+                return Ok(self.finish_tail(r, root_key, tail));
+            }
+            self.steps += 1;
+            if self.budget.is_some_and(|b| self.steps > b) {
+                self.active.remove(&key);
+                for frame in tail {
+                    self.active.remove(&frame.key);
+                }
+                return Err(Abort::Unfinished);
+            }
+            self.active.insert(key.clone());
+            let outcome = stacker::maybe_grow(256 * 1024, 8 * 1024 * 1024, || {
+                self.winner(&current_inst, &current_c, current_upto, current_clip.clone(), &key)
+            });
+            let outcome = match outcome {
+                Ok(outcome) => outcome,
+                Err(error) => {
+                    self.active.remove(&key);
+                    for frame in tail {
+                        self.active.remove(&frame.key);
+                    }
+                    return Err(error);
+                }
+            };
+            match outcome {
+                Winner::Reading(r) => {
+                    self.active.remove(&key);
+                    self.memo.insert(key, r.clone());
+                    return Ok(self.finish_tail(r, root_key, tail));
+                }
+                Winner::Tail {
+                    inst: next_inst,
+                    upto: next_upto,
+                    clip: next_clip,
+                    call_span,
+                    entry,
+                    entry_span,
+                    same,
+                } => {
+                    let target_key = format!("{}@{}#{}", next_inst.key, coord_key(&current_c), next_upto);
+                    tail.push(TailFrame {
+                        key,
+                        target_key,
+                        stream: current_inst.stream,
+                        entry,
+                        call_span,
+                        entry_span,
+                        same,
+                    });
+                    current_inst = next_inst;
+                    current_upto = next_upto;
+                    current_clip = next_clip;
                 }
             }
-            return Ok((r.clone(), key));
         }
-        let st = &self.prog.streams[inst.stream];
-        if self.active.contains(&key) {
-            let at = c.as_ref().map(|p| p.to_string()).unwrap_or_else(|_| "a coordinate with no value".into());
-            let r = Reading::error(st.name_span, format!("a loop at one coordinate: reading `{}` at {at} needs itself", st.name), "this stream");
-            return Ok((r, key));
+    }
+
+    fn finish_tail(&mut self, mut reading: Reading, root_key: String, tail: Vec<TailFrame>) -> (Reading, String) {
+        for frame in tail.into_iter().rev() {
+            if frame.same
+                && matches!(&reading, Reading::Gap { key, .. } if key == &frame.target_key)
+            {
+                let st = &self.prog.streams[frame.stream];
+                let line = self.line(st.entries[frame.entry].span);
+                reading = Reading::error(
+                    frame.call_span,
+                    format!("`{}` reads itself at the coordinate it is defining", st.name),
+                    format!("same coordinate, and no entry above line {line}"),
+                )
+                .with_note("a read at the same coordinate sees only the entries above it");
+            }
+            reading = stamp(reading, frame.entry_span);
+            self.active.remove(&frame.key);
+            self.memo.insert(frame.key, reading.clone());
         }
-        self.steps += 1;
-        if self.budget.is_some_and(|b| self.steps > b) {
-            return Err(Abort::Unfinished);
-        }
-        self.active.insert(key.clone());
-        let out = stacker::maybe_grow(256 * 1024, 8 * 1024 * 1024, || self.winner(inst, c, upto, clip, &key));
-        self.active.remove(&key);
-        let r = out?;
-        self.memo.insert(key.clone(), r.clone());
-        Ok((r, key))
+        (reading, root_key)
     }
 
     /// README VII.D: the last covering entry wins; blocks after the last covering plain value
     /// are merged per key.
-    fn winner(&mut self, inst: &Rc<Inst>, c: &Coord, upto: usize, clip: Clip, key: &str) -> R<Reading> {
+    fn winner(&mut self, inst: &Rc<Inst>, c: &Coord, upto: usize, clip: Clip, key: &str) -> R<Winner> {
         let prog = self.prog;
         let st = &prog.streams[inst.stream];
         let mut layers: Vec<Layer<'p>> = Vec::new();
@@ -1373,6 +1551,26 @@ impl<'p> Reader<'p> {
                                 });
                             }
                         let frame = Frame { inst: Some(inst.clone()), c: c.clone(), entry: i, clip: eclip };
+                        if let Some(call) = self.tail_self_call(&entry.value, &frame)? {
+                            match call {
+                                TailCall::Reading(r) => return Ok(Winner::Reading(stamp(r, entry.span))),
+                                TailCall::Next { inst: next, call_span } => {
+                                    let same = frame.inst.as_ref().is_some_and(|cur| cur.key == next.key)
+                                        && coord_key(c) == coord_key(&frame.c)
+                                        && c.is_ok();
+                                    let next_upto = if same { frame.entry } else { prog.streams[next.stream].entries.len() };
+                                    return Ok(Winner::Tail {
+                                        inst: next,
+                                        upto: next_upto,
+                                        clip: frame.clip,
+                                        call_span,
+                                        entry: i,
+                                        entry_span: entry.span,
+                                        same,
+                                    });
+                                }
+                            }
+                        }
                         let (r, direct_key) = self.run(Next::Eval(&entry.value), &frame, Vec::new())?;
                         if let (Some(execution), Some(key)) = (&mut self.execution, direct_key)
                             && let Some(current) = execution.current {
@@ -1382,13 +1580,13 @@ impl<'p> Reader<'p> {
                                 );
                                 execution.calls[current].direct_result = direct;
                             }
-                        return Ok(stamp(r, entry.span));
+                        return Ok(Winner::Reading(stamp(r, entry.span)));
                     }
                     None => break,
                 },
                 Cov::Maybe(r) => {
                     if layers.is_empty() {
-                        return Ok(r);
+                        return Ok(Winner::Reading(r));
                     }
                     let body = entry.block();
                     layers.push(Layer::Maybe { body, reading: r });
@@ -1401,12 +1599,12 @@ impl<'p> Reader<'p> {
         if layers.is_empty() {
             // A coordinate with no value that no catcher took passes its reason through.
             if let Err(r) = c {
-                return Ok(r.clone());
+                return Ok(Winner::Reading(r.clone()));
             }
             let at = c.as_ref().map(|p| p.to_string()).unwrap_or_else(|_| "a coordinate with no value".into());
-            return Ok(Reading::Gap { stream: st.name.clone(), at, key: key.to_string() });
+            return Ok(Winner::Reading(Reading::Gap { stream: st.name.clone(), at, key: key.to_string() }));
         }
-        self.merge(&Some(inst.clone()), c, &layers)
+        self.merge(&Some(inst.clone()), c, &layers).map(Winner::Reading)
     }
 
     /// Per key: the last child that covers, among the layers given latest first.
@@ -1552,5 +1750,82 @@ impl<'p> Reader<'p> {
             r if r.is_no_value() => Ok(None),
             r => Err(r),
         })
+    }
+}
+
+
+#[cfg(test)]
+mod tail_work_list_tests {
+    use super::*;
+
+    fn program_and_query(source: &str, query: &str) -> (Program, Expr) {
+        let (program, mut diagnostics) = crate::desugar::compile(source);
+        let (parsed, parse_diagnostics) = crate::parse::parse_value(query);
+        diagnostics.extend(parse_diagnostics);
+        let query = crate::desugar::lower_value(&parsed, &mut diagnostics);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        (program, query)
+    }
+
+    fn assert_modes_match(source: &str, query: &str, budget: u64) -> Reading {
+        let (program, query) = program_and_query(source, query);
+        let at = Num::zero();
+        let ordinary = read(&program, &query, &at, Some(budget));
+        let observed = read_observed(&program, &query, &at, Some(budget), Observe::Expression(query.span));
+        assert_eq!(observed, Some(ordinary.clone()), "observed read");
+
+        match execution(&program, &query, &at, Some(budget)) {
+            Execution::Complete(calls) if matches!(&query.kind, ExprKind::Call(..) | ExprKind::Name(..)) => {
+                assert_eq!(calls.first().and_then(|call| call.reading.as_ref()), Some(&ordinary), "execution read");
+            }
+            Execution::Complete(_) => {}
+            Execution::Unfinished(steps) => assert_eq!(ordinary, Reading::Unfinished { steps }),
+            _ => panic!("unexpected execution result"),
+        }
+        match upflow(&program, &query, &at, Some(budget)) {
+            Upflow::Complete { reading, .. } => assert_eq!(reading, ordinary, "upflow read"),
+            Upflow::Unfinished(steps) => assert_eq!(ordinary, Reading::Unfinished { steps }),
+            _ => panic!("unexpected upflow result"),
+        }
+        ordinary
+    }
+
+    #[test]
+    fn direct_tail_reads_match_observed_execution_and_upflow() {
+        let source = "walk(a_t) {\n    [a_t => a_t + 1_t] : 7,\n    [a_t + 1_t =>] : walk(a_t + 1_t),\n}\n";
+        let direct = assert_modes_match(source, "walk(-16_t)", 17);
+        assert!(matches!(direct, Reading::Value { value: Value::Sym(ref value), from: Some(span) } if value.as_num() == Some(Num::int(7)) && span.start == source.find("[a_t + 1_t =>]").unwrap()));
+
+        let repeated_query = "walk(-16_t) + walk(-16_t)";
+        let repeated = assert_modes_match(source, repeated_query, 17);
+        assert_eq!(repeated.as_num(), Some(Num::int(14)));
+        let (program, query) = program_and_query(source, repeated_query);
+        let Execution::Complete(calls) = execution(&program, &query, &Num::zero(), Some(17)) else { panic!("execution should complete") };
+        assert_eq!(calls.last().and_then(|call| call.reading.as_ref()).and_then(Reading::as_num), Some(Num::int(7)));
+        assert!(calls.last().is_some_and(|call| call.cached), "the repeated call should hit the memo");
+    }
+
+    #[test]
+    fn tail_reads_preserve_budget_exhaustion_and_exceptional_results() {
+        let walk = "walk(a_t) {\n    [a_t => a_t + 1_t] : 7,\n    [a_t + 1_t =>] : walk(a_t + 1_t),\n}\n";
+        let unfinished = assert_modes_match(walk, "walk(-16_t)", 16);
+        assert_eq!(unfinished, Reading::Unfinished { steps: 17 });
+
+        let gap = "miss(a_t) { [a_t =>] : miss(a_t + 1_t), }\n";
+        assert!(matches!(assert_modes_match(gap, "miss(0_t)", 2), Reading::Gap { .. }));
+
+        let loop_source = "loop(a) { [=>] : loop(a), }\n";
+        let loop_reading = assert_modes_match(loop_source, "loop(0)", 2);
+        assert!(matches!(&loop_reading, Reading::Error(error) if error.message.contains("reads itself at the coordinate it is defining")));
+
+        let seed = "seed(a) { [=>] : 5, [=>] : seed(a), }\n";
+        let seeded = assert_modes_match(seed, "seed(0)", 2);
+        assert_eq!(seeded.as_num(), Some(Num::int(5)));
+
+        let parameterless = "s() { [0_t => 1_t] : s(), }\n";
+        let clipped_unfinished = assert_modes_match(parameterless, "s", 1);
+        assert_eq!(clipped_unfinished, Reading::Unfinished { steps: 2 });
+        let clipped_loop = assert_modes_match(parameterless, "s", 2);
+        assert!(matches!(&clipped_loop, Reading::Error(error) if error.message.contains("reads itself at the coordinate it is defining")));
     }
 }
