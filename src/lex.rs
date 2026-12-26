@@ -320,6 +320,59 @@ mod tests {
     }
 
     #[test]
+    fn all_token_variants_preserve_source_byte_spans() {
+        let source = "a=>b⇒c x_t yₜ inf ∞ * · - − ^2 ² undefined()[]{}:,+/ Δ";
+        let (tokens, diagnostics) = lex(source);
+        assert!(diagnostics.is_empty());
+        assert_eq!(
+            tokens
+                .iter()
+                .map(|token| (token.kind, token.span.start, token.span.end))
+                .collect::<Vec<_>>(),
+            [
+                (Tok::Name, 0, 1),
+                (Tok::Arrow, 1, 3),
+                (Tok::Name, 3, 4),
+                (Tok::Arrow, 4, 7),
+                (Tok::Name, 7, 8),
+                (Tok::Name, 9, 10),
+                (Tok::Tag, 10, 12),
+                (Tok::Name, 13, 14),
+                (Tok::Tag, 14, 17),
+                (Tok::Inf, 18, 21),
+                (Tok::Inf, 22, 25),
+                (Tok::Star, 26, 27),
+                (Tok::Star, 28, 30),
+                (Tok::Minus, 31, 32),
+                (Tok::Minus, 33, 36),
+                (Tok::Caret, 37, 38),
+                (Tok::Num, 38, 39),
+                (Tok::Caret, 40, 40),
+                (Tok::Num, 40, 42),
+                (Tok::Undefined, 43, 52),
+                (Tok::LParen, 52, 53),
+                (Tok::RParen, 53, 54),
+                (Tok::LBrack, 54, 55),
+                (Tok::RBrack, 55, 56),
+                (Tok::LBrace, 56, 57),
+                (Tok::RBrace, 57, 58),
+                (Tok::Colon, 58, 59),
+                (Tok::Comma, 59, 60),
+                (Tok::Plus, 60, 61),
+                (Tok::Slash, 61, 62),
+                (Tok::Name, 63, 65),
+                (Tok::Eof, 65, 65),
+            ]
+        );
+        assert!(tokens.iter().all(|token| {
+            token.span.start <= token.span.end
+                && token.span.end <= source.len()
+                && source.is_char_boundary(token.span.start)
+                && source.is_char_boundary(token.span.end)
+        }));
+    }
+
+    #[test]
     fn trailing_tags_split_repeatedly() {
         let (t, _) = lex("x_t_t");
         assert_eq!(t.iter().map(|t| t.kind).collect::<Vec<_>>(), [Tok::Name, Tok::Tag, Tok::Tag, Tok::Eof]);

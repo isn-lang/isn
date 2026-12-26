@@ -33,7 +33,7 @@ Bare `t` no longer means the reading coordinate. Where a description needs the p
 - [x] Grammar in W3C EBNF: [isn.ebnf](isn.ebnf)
 - [x] A test that README section VII.B shows exactly the text of `isn.ebnf`
 - [ ] `isn.ebnf` agrees with the lexer and the parser, with a test per case. It states the layout rule instead of "whitespace between any two tokens"; it makes a bare `_t` and every `ₜ` a tag, while `_t` inside a name is part of it (`max_temp`), so `aₜb` is an error; it covers superscript powers (`3²`); and a space before a tag is allowed everywhere, as whitespace is free. These cases are covered in `tests/grammar.rs`; full grammar parity remains to be established.
-- [ ] Lexer for ASCII and Unicode spellings (`=>`/`⇒`, `_t`/`ₜ`, `inf`/`∞`, `*`/`·`, `-`/`−`, `^2`/`²`), with source offsets for every token
+- [x] Lexer for ASCII and Unicode spellings (`=>`/`⇒`, `_t`/`ₜ`, `inf`/`∞`, `*`/`·`, `-`/`−`, `^2`/`²`), with source offsets for every token. Tested by `unicode_aliases_become_ascii_tokens` and `all_token_variants_preserve_source_byte_spans` in `src/lex.rs`.
 - [ ] Repeated `_t` split off as tags; no name ending in `_t`
 - [ ] Layout rules: a line break ends a top-level binding outside brackets; `(` at the start of a line never begins a call
 - [ ] `//` line comments (provisional)
