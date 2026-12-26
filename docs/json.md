@@ -482,7 +482,25 @@ A reading has a `kind`: one of the six outcomes of README VII.D, or one of two r
 ```json
 {
   "isn_json": 0,
-  "diagnostics": [],
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "code": "undefined-endpoint",
+      "message": "`undefined` as an endpoint makes coverage unknown",
+      "labels": [
+        {
+          "span": {"in": "source", "start": 29, "end": 41, "line": 3, "col": 6, "end_line": 3, "end_col": 16},
+          "text": "this endpoint makes coverage unknown",
+          "primary": true
+        }
+      ],
+      "notes": [
+        "help: omit the bound if the span is unbounded in this direction",
+        "help: if the bound is real but unknown, use a free name",
+        "help: if nothing belongs here, leave a gap or declare `: undefined`"
+      ]
+    }
+  ],
   "reading": {
     "kind": "unknown",
     "endpoint": {"in": "source", "start": 29, "end": 41, "line": 3, "col": 6, "end_line": 3, "end_col": 16}
@@ -711,10 +729,11 @@ An expression keeps its free names:
 | `notes` | `note: …` and `help: …` lines, in order. |
 | `fixes` | Omitted if empty. An array of edits, each with a `span` and `replacement` text. |
 
-Fixes currently replace only invalid source operators `×` and `⋅` with `*`,
-or `÷` with `/`. They are not offered for query or coordinate text, comments,
-or quote-delimited text. Each span uses the ordinary source byte offsets and
-UTF-16 positions above; apply an edit only to the same source revision.
+Fixes currently replace invalid source operators `×` and `⋅` with `*`, or `÷`
+with `/`, and delete redundant `_t` or `ₜ` tags. They are not offered for query
+or coordinate text, comments, or quote-delimited text. Each span uses the
+ordinary source byte offsets and UTF-16 positions above; apply an edit only to
+the same source revision.
 
 These are the codes the reader reports today:
 
@@ -732,8 +751,11 @@ These are the codes the reader reports today:
 | `coordinate` | a coordinate that does not read as a number |
 | `read` | a coordinate whose reading is an error |
 | `request` | `query` without `at`, or `at` without `query` |
+| `likely-typo` | a free name one edit away from an unambiguous defined name |
+| `redundant-tag` | an axis tag after the first consecutive tag |
+| `undefined-endpoint` | a literal `undefined` endpoint in a span |
 
-All of them are errors. The checker behind README VII.G is not built yet; when it lands, its warnings, hints and information arrive in this same shape under new codes, such as the warning that `burn` has no value after 5.
+`likely-typo`, `redundant-tag` and `undefined-endpoint` are warnings; the other codes in the table are errors. Further warnings, hints and information remain planned.
 
 A diagnostic in the source:
 

@@ -73,7 +73,8 @@ Bare `t` no longer means the reading coordinate. Examples, demonstrations and so
 ### I.C. Check
 
 - [ ] Errors: parse failures, `2v` and `a/2v`, `xₜ: 1`, calling a number, self-calls moving away from their base, same-coordinate reads with nothing above, meaningless arithmetic, a value passed where a stream is read
-- [ ] Warnings: never-wins entries (per key); gaps after a stream starts and a missing terminal sink, for streams containing a span only (points-only lists exempt); likely typos of defined names; `undefined` as a literal endpoint; unlike units added
+- [ ] Warnings: never-wins entries (per key); gaps after a stream starts and a missing terminal sink, for streams containing a span only (points-only lists exempt); likely typos of defined names; unlike units added
+- [x] A literal `undefined` span endpoint warns without changing its reading; catchers and computed endpoints do not warn. Tested by `tests/undefined_endpoints.rs`
 - [x] Redundant-tag warning on every tag after the first, including tagged inputs; reports the tag's source span and does not change readings or anchor status. Tested by `redundant_tags` in `tests/redundant_tags.rs`
 - [ ] Hints, each offered only when its rewrite provably changes no reading: `[xₜ ⇒ xₜ + ∞ₜ]` for finite anchors, `[-∞ₜ ⇒ ∞ₜ]`, `[aₜ ⇒ aₜ]`, wrapper streams that are only constants, merging adjacent equal entries
 - [ ] Negative tests: no wrapper hint for `velocity(xₜ + 1ₜ, falling)` (it reads `{}` at x + 0.5); no merge hint for the self-read counterexample in README VIII.F (9 against 8); no point hint for `[undefinedₜ ⇒ undefinedₜ]`, which is not the catcher `[undefinedₜ]`

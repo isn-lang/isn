@@ -9,6 +9,35 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::sync::Arc;
 
+/// A literal undefined span endpoint makes coverage unknown.
+pub fn undefined_endpoints(file: &File) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for item in &file.items {
+        let Item::Stream(stream) = item else { continue };
+        for entry in &stream.body.entries {
+            let Entry::Scoped { scope, .. } = entry else { continue };
+            if !scope.arrow {
+                continue;
+            }
+            for endpoint in [scope.start.as_ref(), scope.end.as_ref()].into_iter().flatten() {
+                if matches!(endpoint.strip().kind, ExprKind::Undefined) {
+                    out.push(
+                        Diagnostic::warning(
+                            "undefined-endpoint",
+                            "`undefined` as an endpoint makes coverage unknown",
+                        )
+                        .primary(endpoint.span, "this endpoint makes coverage unknown")
+                        .help("omit the bound if the span is unbounded in this direction")
+                        .help("if the bound is real but unknown, use a free name")
+                        .help("if nothing belongs here, leave a gap or declare `: undefined`"),
+                    );
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Tags after the first consecutive `_t` do not change the value or anchor.
 pub fn redundant_axis_tags(file: &File) -> Vec<Diagnostic> {
     let mut out = Vec::new();

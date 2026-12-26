@@ -13,7 +13,7 @@ Perhaps the divergence is a consequence of the notations themselves. If both fie
 
 What follows is that notation: **ISN** (Interval-Scoped Notation), a declarative notation for hybrid continuous-discrete streams, and a strict language derived from it.
 
-`isn check` reports errors, likely-typo warnings and redundant-tag warnings, `isn read` prints readings and available source provenance, and `isn json` returns [readings](#g-reading) with their provenance ([XI.A](#xia-the-toolchain)). Programs below may carry *Tested by* links to [tests/readme.rs](tests/readme.rs). Most warnings, hints, info and the queries of [VII.F](#viif-queries) are specified but not built, and the [roadmap](ROADMAP.md) separates what is specified from what is implemented and tested. Two companion projects build on it: **VISN**, views written in ISN's own syntax, whose vocabulary and scene format are built in [umayl/visn](https://github.com/umayl/visn); and a **workbench** for editing, scrubbing and inspecting both, which is planned ([XI](#xi-ecosystem-and-roadmap)).
+`isn check` reports errors, likely-typo, redundant-tag and literal undefined-endpoint warnings, `isn read` prints readings and available source provenance, and `isn json` returns [readings](#g-reading) with their provenance ([XI.A](#xia-the-toolchain)). Programs below may carry *Tested by* links to [tests/readme.rs](tests/readme.rs). Most warnings, hints, info and the queries of [VII.F](#viif-queries) are specified but not built, and the [roadmap](ROADMAP.md) separates what is specified from what is implemented and tested. Two companion projects build on it: **VISN**, views written in ISN's own syntax, whose vocabulary and scene format are built in [umayl/visn](https://github.com/umayl/visn); and a **workbench** for editing, scrubbing and inspecting both, which is planned ([XI](#xi-ecosystem-and-roadmap)).
 
 ## Contents
 
@@ -368,7 +368,7 @@ ramp() {
 ```
 <sub>Tested by [`ii_d_an_undefined_endpoint`](tests/readme.rs#L304-L309)</sub>
 
-`ramp` reads `undefined` at 3 and 0 at 6, past the known end. A comparison in the IEEE or SQL style would read 0 at 3 and hide the failure. Written literally, as here, an undefined endpoint is specified as a warning, because every intent behind it has a precise spelling:
+`ramp` reads `undefined` at 3 and 0 at 6, past the known end. A comparison in the IEEE or SQL style would read 0 at 3 and hide the failure. Written literally, as here, an undefined endpoint raises a warning, because every intent behind it has a precise spelling:
 
 | Intent | Write |
 | --- | --- |
@@ -1177,7 +1177,7 @@ A checker that used its own idea of precedence could disagree with the reader. H
 | `read` | winners, readings and provenance ([VII.D](#viid-how-a-reading-is-computed)), and cases over free names | built: [src/read.rs](src/read.rs) |
 | `diag` | one diagnostic structure, rendered as compiler text or as JSON | built: [src/diag.rs](src/diag.rs) |
 | `api` | the boundary for hosts: a JSON request in, a JSON response out ([docs/json.md](docs/json.md)) | built: [src/api.rs](src/api.rs) |
-| `check` | warnings, hints and info ([VII.G](#viig-diagnostics)) | likely-typo and redundant-tag warnings built; others planned |
+| `check` | warnings, hints and info ([VII.G](#viig-diagnostics)) | likely-typo, redundant-tag and literal undefined-endpoint warnings built; others planned |
 | queries | upflow, downflow, read span, inverse, coverage, ever / never ([VII.F](#viif-queries)) | planned |
 
 `resolve`, a separate stage in the first design, became part of `desugar`: the core it produces already has every name resolved.
@@ -1212,12 +1212,12 @@ Every diagnostic follows one policy, and every one names a line and offers a fix
 | Severity | Means | Example | State |
 | --- | --- | --- | --- |
 | error | the text has no meaning | `2v` in the language; `-inf + inf` | built |
-| warning | the text has a meaning, but probably not the one intended | a likely typo; a declaration that never wins | likely typos and redundant tags built; others planned |
+| warning | the text has a meaning, but probably not the one intended | a likely typo; a declaration that never wins | likely typos, redundant tags and literal undefined endpoints built; others planned |
 | hint | a simpler spelling that provably reads the same | `[x_t => x_t + inf_t]` to `[x_t =>]` | planned |
 | info | a fact worth seeing | free inputs; a call that reads 1_t behind | planned |
 
 > [!NOTE]
-> Today the implementation reports errors, likely-typo warnings and redundant-tag warnings. Other warnings, hints and info are specified below but not yet emitted.
+> Today the implementation reports errors, likely-typo, redundant-tag and literal undefined-endpoint warnings. Other warnings, hints and info are specified below but not yet emitted.
 
 **Errors before any read.** `isn check FILE` prints every error a file has before anything is read, and exits with 1 if there is one. The blocks below are its real output, and a test reproduces each:
 
@@ -1780,7 +1780,7 @@ ISN wins no single row. What it attempts is the combination: one text that is re
 * **One axis.** Several progressions are written as streams with value inputs, such as a family `star(k)` read over a list's coordinates ([V.F](#vf-lists-and-families)). There is no second subscript.
 * **Units are only symbols.** They multiply, cancel and convert, but there are no dimension types, and `m` for metre collides with `m` for mass.
 * **Readability is unmeasured.** The motivation is that placement is easier to read than conditional logic. That has not been tested, nor has the scale at which dense, industrial descriptions bring the friction back.
-* **Diagnostics are partial.** The reader, `isn check`, `isn read` and `isn json` are built, and the readings in this document that a test reads are linked to it. Likely-typo and redundant-tag warnings are built; other warnings, hints, info and the queries remain specified rather than built ([XI](#xi-ecosystem-and-roadmap)).
+* **Diagnostics are partial.** The reader, `isn check`, `isn read` and `isn json` are built, and the readings in this document that a test reads are linked to it. Likely-typo, redundant-tag and literal undefined-endpoint warnings are built; other warnings, hints, info and the queries remain specified rather than built ([XI](#xi-ecosystem-and-roadmap)).
 
 <sub>[← IX. Related work](#ix-related-work) · [↑ contents](#contents) · [XI. Ecosystem and roadmap →](#xi-ecosystem-and-roadmap)</sub>
 
@@ -1798,7 +1798,7 @@ flowchart LR
 
 | Project | Holds | Builds on | State |
 | --- | --- | --- | --- |
-| `umayl/isn`, this one | the specification, [grammar](isn.ebnf), reference implementation in Rust, and proofs | nothing | **built:** parser, desugarer, reader, `isn check`, `isn read`, `isn json`, `isn lsp`, likely-typo and redundant-tag warnings<br>**planned:** other warnings, hints and info; the queries of [VII.F](#viif-queries) |
+| `umayl/isn`, this one | the specification, [grammar](isn.ebnf), reference implementation in Rust, and proofs | nothing | **built:** parser, desugarer, reader, `isn check`, `isn read`, `isn json`, `isn lsp`, likely-typo, redundant-tag and literal undefined-endpoint warnings<br>**planned:** other warnings, hints and info; the queries of [VII.F](#viif-queries) |
 | `umayl/visn` | views written in ISN's own syntax | `isn` | **built:** the vocabulary of keys and marks, `visn scene`, the scene format, and the Lanes and Orbit views, tested on examples in its documentation<br>**planned:** edits on the drawing that flow back to the text and drags that write back through known inverses |
 | `umayl/isn-workbench` | an editor and inspector: Flutter over the Rust core | `isn`, `visn` | in progress; currently pinned to an earlier core |
 | `umayl/vscode-isn` | the Visual Studio Code extension and language-server client | `isn` | **built:** highlighting and LSP client, tested with diagnostics, hover, navigation and semantic tokens where the server supports them<br>**outstanding:** quick fixes require server support; simulated Unicode display of ASCII source with source offsets kept remains unresolved |

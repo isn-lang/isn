@@ -76,6 +76,32 @@ fn every_response_in_docs_json_is_the_real_one() {
 }
 
 #[test]
+fn documented_warning_codes_and_redundant_tag_fix_match_the_api() {
+    let docs = include_str!("../docs/json.md");
+    let diagnostics = docs.split_once("## VII. Diagnostics").unwrap().1
+        .split_once("A diagnostic in the source:").unwrap().0;
+    let warning_summary = diagnostics.lines().find(|line| line.contains("are warnings;")).unwrap();
+    for (source, code) in [
+        ("falling: 1\ns() { [=>]: fallng }\n", "likely-typo"),
+        ("value: (1_t)ₜ\n", "redundant-tag"),
+        ("s() { [undefined_t =>]: 1 }\n", "undefined-endpoint"),
+    ] {
+        let response = respond(&Request { source: source.into(), ..Default::default() });
+        let warning = response.diagnostics.iter().find(|d| d.code == code).expect("warning emitted");
+        assert_eq!(warning.severity, isn::api::Severity::Warning);
+        assert!(diagnostics.lines().any(|line| line.starts_with(&format!("| `{code}` |"))), "{code}");
+        assert!(warning_summary.contains(&format!("`{code}`")), "{code}");
+        if code == "redundant-tag" {
+            assert!(diagnostics.contains("delete redundant `_t` or `ₜ` tags"));
+            assert_eq!(warning.fixes.len(), 1);
+            let fix = &warning.fixes[0];
+            assert_eq!(&source[fix.span.start..fix.span.end], "ₜ");
+            assert_eq!(fix.replacement, "");
+        }
+    }
+}
+
+#[test]
 fn read_many_gives_what_read_gives_in_order() {
     let model = Model::compile(
         "ball(x_t) {\n    [x_t => x_t + 2_t] : { velocity: falling },\n    [x_t + 2_t =>] : { velocity: speed, mass: empty },\n    [x_t + 2_t] : { velocity: stopped },\n}\n",

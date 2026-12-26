@@ -175,7 +175,7 @@ fn lower_stream(s: &StreamDef, diags: &mut Vec<Diagnostic>) -> Stream {
         .iter()
         .map(|e| match e {
             Entry::Scoped { scope, value, span } => {
-                CEntry { scope: lower_scope(scope), value: lower_value(value, diags), span: *span }
+                CEntry { scope: lower_scope(scope, diags), value: lower_value(value, diags), span: *span }
             }
             Entry::Keyed { .. } | Entry::Call { .. } => {
                 let child = lower_child(e, diags);
@@ -187,21 +187,22 @@ fn lower_stream(s: &StreamDef, diags: &mut Vec<Diagnostic>) -> Stream {
     Stream { name: s.name.name.clone(), name_span: s.name.span, params, entries, span: s.span }
 }
 
-fn lower_scope(s: &Scope) -> CScope {
+fn lower_scope(s: &Scope, diags: &mut Vec<Diagnostic>) -> CScope {
     let catcher = |e: &Expr| matches!(e.strip().kind, ExprKind::Undefined);
     if !s.arrow {
         let a = s.start.as_ref().expect("the parser gives `[a]` a start");
         if catcher(a) {
             return CScope::Catcher { span: s.span };
         }
-        return CScope::Range { lo: a.clone(), hi: a.clone(), span: s.span };
+        let a = lower_value(a, diags);
+        return CScope::Range { lo: a.clone(), hi: a, span: s.span };
     }
     let lo_at = Span::new(s.span.start, s.span.start);
     let hi_at = Span::new(s.span.end, s.span.end);
     let inf = |at| Expr::new(ExprKind::Inf, at);
     let lo = s.start.clone().unwrap_or_else(|| Expr::new(ExprKind::Neg(Box::new(inf(lo_at))), lo_at));
     let hi = s.end.clone().unwrap_or_else(|| inf(hi_at));
-    CScope::Range { lo: lower_value(&lo, &mut Vec::new()), hi: lower_value(&hi, &mut Vec::new()), span: s.span }
+    CScope::Range { lo: lower_value(&lo, diags), hi: lower_value(&hi, diags), span: s.span }
 }
 
 fn lower_child(e: &Entry, diags: &mut Vec<Diagnostic>) -> Entry {
@@ -274,6 +275,7 @@ pub fn compile(src: &str) -> (Program, Vec<Diagnostic>) {
     }
     if parsed_clean && lowering_clean {
         all.append(&mut crate::check::likely_typos(&prog));
+        all.append(&mut crate::check::undefined_endpoints(&parsed.file));
     }
     (prog, all)
 }
@@ -373,7 +375,8 @@ mod tests {
     #[test]
     fn the_catcher_is_its_own_scope() {
         let (p, d) = compile("y() {\n    [undefined_t] : 1,\n    [undefined_t => undefined_t] : 2,\n}\n");
-        assert!(d.is_empty());
+        assert_eq!(d.len(), 2);
+        assert!(d.iter().all(|d| d.code == "undefined-endpoint"));
         let e = &p.stream("y").unwrap().entries;
         assert!(matches!(e[0].scope, CScope::Catcher { .. }));
         assert!(matches!(e[1].scope, CScope::Range { .. }));
