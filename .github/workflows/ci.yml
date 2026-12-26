@@ -1,0 +1,30 @@
+name: Rust QA
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - features: default
+            cargo-args: ""
+          - features: no-default-features
+            cargo-args: --no-default-features
+    name: QA (${{ matrix.features }})
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install stable Rust and Clippy
+        run: rustup toolchain install stable --profile minimal --component clippy --no-self-update
+      - name: Test
+        run: cargo +stable test --locked ${{ matrix.cargo-args }}
+      - name: Clippy
+        run: cargo +stable clippy --locked --all-targets ${{ matrix.cargo-args }} -- -D warnings
