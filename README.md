@@ -13,7 +13,7 @@ Perhaps the divergence is a consequence of the notations themselves. If both fie
 
 What follows is that notation: **ISN** (Interval-Scoped Notation), a declarative notation for hybrid continuous-discrete streams, and a strict language derived from it.
 
-`isn check` reports errors and likely-typo warnings, `isn read` prints readings and available source provenance, and `isn json` returns [readings](#g-reading) with their provenance ([XI.A](#xia-the-toolchain)). Programs below may carry *Tested by* links to [tests/readme.rs](tests/readme.rs). Most warnings, hints, info and the queries of [VII.F](#viif-queries) are specified but not built, and the [roadmap](ROADMAP.md) separates what is specified from what is implemented and tested. Two companion projects build on it: **VISN**, views written in ISN's own syntax, whose vocabulary and scene format are built in [umayl/visn](https://github.com/umayl/visn); and a **workbench** for editing, scrubbing and inspecting both, which is planned ([XI](#xi-ecosystem-and-roadmap)).
+`isn check` reports errors, likely-typo warnings and redundant-tag warnings, `isn read` prints readings and available source provenance, and `isn json` returns [readings](#g-reading) with their provenance ([XI.A](#xia-the-toolchain)). Programs below may carry *Tested by* links to [tests/readme.rs](tests/readme.rs). Most warnings, hints, info and the queries of [VII.F](#viif-queries) are specified but not built, and the [roadmap](ROADMAP.md) separates what is specified from what is implemented and tested. Two companion projects build on it: **VISN**, views written in ISN's own syntax, whose vocabulary and scene format are built in [umayl/visn](https://github.com/umayl/visn); and a **workbench** for editing, scrubbing and inspecting both, which is planned ([XI](#xi-ecosystem-and-roadmap)).
 
 ## Contents
 
@@ -101,7 +101,7 @@ An earlier draft of this document wrote the impact second. The span written afte
 
 ### II.A. One axis
 
-The subscript *t* marks the axis of progression. It is most naturally read as time, but nothing makes it temporal: it can be distance, temperature, an index or any other trajectory. A subscript states which axis the value on its left lives on: `2ₜ` is a [coordinate](#g-coordinate), `2` is a number. The tag is not restricted to numbers; it may apply broadly to values, including a whole list used as a coordinate. Tagging twice changes nothing, `(fₜ)ₜ = fₜ`, and the checker is specified to flag the second tag ([VII.G](#viig-diagnostics)).
+The subscript *t* marks the axis of progression. It is most naturally read as time, but nothing makes it temporal: it can be distance, temperature, an index or any other trajectory. A subscript states which axis the value on its left lives on: `2ₜ` is a [coordinate](#g-coordinate), `2` is a number. The tag is not restricted to numbers; it may apply broadly to values, including a whole list used as a coordinate. Tagging twice changes nothing, `(fₜ)ₜ = fₜ`, and the checker flags each tag after the first ([VII.G](#viig-diagnostics)).
 
 There is one axis. Every other progression is either an [input](#g-input), like `v` in `velocity(xₜ, v)`, or a stream whose output becomes another stream's coordinate ([V.A](#va-comparisons-instead-of-if)). A bare `t` follows the ordinary rules for names; it does not implicitly denote the coordinate being read.
 
@@ -1177,7 +1177,7 @@ A checker that used its own idea of precedence could disagree with the reader. H
 | `read` | winners, readings and provenance ([VII.D](#viid-how-a-reading-is-computed)), and cases over free names | built: [src/read.rs](src/read.rs) |
 | `diag` | one diagnostic structure, rendered as compiler text or as JSON | built: [src/diag.rs](src/diag.rs) |
 | `api` | the boundary for hosts: a JSON request in, a JSON response out ([docs/json.md](docs/json.md)) | built: [src/api.rs](src/api.rs) |
-| `check` | warnings, hints and info ([VII.G](#viig-diagnostics)) | likely-typo warning built; others planned |
+| `check` | warnings, hints and info ([VII.G](#viig-diagnostics)) | likely-typo and redundant-tag warnings built; others planned |
 | queries | upflow, downflow, read span, inverse, coverage, ever / never ([VII.F](#viif-queries)) | planned |
 
 `resolve`, a separate stage in the first design, became part of `desugar`: the core it produces already has every name resolved.
@@ -1212,12 +1212,12 @@ Every diagnostic follows one policy, and every one names a line and offers a fix
 | Severity | Means | Example | State |
 | --- | --- | --- | --- |
 | error | the text has no meaning | `2v` in the language; `-inf + inf` | built |
-| warning | the text has a meaning, but probably not the one intended | a likely typo; a declaration that never wins | likely typos built; others planned |
+| warning | the text has a meaning, but probably not the one intended | a likely typo; a declaration that never wins | likely typos and redundant tags built; others planned |
 | hint | a simpler spelling that provably reads the same | `[x_t => x_t + inf_t]` to `[x_t =>]` | planned |
 | info | a fact worth seeing | free inputs; a call that reads 1_t behind | planned |
 
 > [!NOTE]
-> Today the implementation reports errors and likely-typo warnings. Other warnings, hints and info are specified below but not yet emitted.
+> Today the implementation reports errors, likely-typo warnings and redundant-tag warnings. Other warnings, hints and info are specified below but not yet emitted.
 
 **Errors before any read.** `isn check FILE` prints every error a file has before anything is read, and exits with 1 if there is one. The blocks below are its real output, and a test reproduces each:
 
@@ -1294,10 +1294,23 @@ error: `f` is a number and cannot be called
 ```
 <sub>Tested by [`vii_g_errors_found_by_a_read`](tests/readme.rs#L606-L615)</sub>
 
-**Planned.** The diagnostics that the checker will add are specified in full, as their output will look. They are folded, because no tool prints them yet.
+**Built warning: redundant tags.** Every `_t` after the first consecutive tag does nothing, so `isn check` points to that tag and offers a deletion fix:
+
+```text
+warning: the second `_t` does nothing
+ --> mode.isn:2:25
+  |
+2 |     [=>] : mode(alt(t)_t_t),
+  |                         ^^ already on the axis
+  |
+  = help: remove this `_t`
+```
+<sub>Tested by [`documented_nested_call_example_has_local_help_and_fix`](tests/redundant_tags.rs) and [`check_cli_prints_redundant_tag_warning_without_failing`](tests/redundant_tags.rs)</sub>
+
+**Planned.** The remaining diagnostics that the checker will add are specified in full, as their output will look. They are folded, because no tool prints them yet.
 
 <details>
-<summary>Planned: one error, seven warnings, five hints and two notes</summary>
+<summary>Planned: one error, five warnings, five hints and two notes</summary>
 
 **An error.** A self-call that moves away from its base ([III.B](#iiib-reading-behind-and-ahead)). Today such a read ends unfinished instead.
 
@@ -1363,14 +1376,6 @@ warning: `undefined` as an endpoint makes coverage unknown
   = help: if it never ends, omit the end: `[3_t =>]`
   = help: if the end is real but unknown, name it: `[3_t => r_t]`
   = help: if nothing belongs here, leave a gap or declare `: undefined`
-
-warning: the second `_t` does nothing
- --> mode.isn:2:25
-  |
-2 |     [=>] : mode(alt(t)_t_t),
-  |                         ^^ already on the axis
-  |
-  = help: remove it: `alt(t)_t`
 
 warning: adding `m` to `s`
  --> mix.isn:2:12
@@ -1775,7 +1780,7 @@ ISN wins no single row. What it attempts is the combination: one text that is re
 * **One axis.** Several progressions are written as streams with value inputs, such as a family `star(k)` read over a list's coordinates ([V.F](#vf-lists-and-families)). There is no second subscript.
 * **Units are only symbols.** They multiply, cancel and convert, but there are no dimension types, and `m` for metre collides with `m` for mass.
 * **Readability is unmeasured.** The motivation is that placement is easier to read than conditional logic. That has not been tested, nor has the scale at which dense, industrial descriptions bring the friction back.
-* **Diagnostics are partial.** The reader, `isn check`, `isn read` and `isn json` are built, and the readings in this document that a test reads are linked to it. Likely-typo warnings are built; other warnings, hints, info and the queries remain specified rather than built ([XI](#xi-ecosystem-and-roadmap)).
+* **Diagnostics are partial.** The reader, `isn check`, `isn read` and `isn json` are built, and the readings in this document that a test reads are linked to it. Likely-typo and redundant-tag warnings are built; other warnings, hints, info and the queries remain specified rather than built ([XI](#xi-ecosystem-and-roadmap)).
 
 <sub>[← IX. Related work](#ix-related-work) · [↑ contents](#contents) · [XI. Ecosystem and roadmap →](#xi-ecosystem-and-roadmap)</sub>
 
@@ -1793,10 +1798,10 @@ flowchart LR
 
 | Project | Holds | Builds on | State |
 | --- | --- | --- | --- |
-| `umayl/isn`, this one | the specification, [grammar](isn.ebnf), reference implementation in Rust, and proofs | nothing | **built:** parser, desugarer, reader, `isn check`, `isn read`, `isn json`, `isn lsp`, likely-typo warnings<br>**planned:** other warnings, hints and info; the queries of [VII.F](#viif-queries) |
+| `umayl/isn`, this one | the specification, [grammar](isn.ebnf), reference implementation in Rust, and proofs | nothing | **built:** parser, desugarer, reader, `isn check`, `isn read`, `isn json`, `isn lsp`, likely-typo and redundant-tag warnings<br>**planned:** other warnings, hints and info; the queries of [VII.F](#viif-queries) |
 | `umayl/visn` | views written in ISN's own syntax | `isn` | **built:** the vocabulary of keys and marks, `visn scene`, the scene format, and the Lanes and Orbit views, tested on examples in its documentation<br>**planned:** edits on the drawing that flow back to the text and drags that write back through known inverses |
 | `umayl/isn-workbench` | an editor and inspector: Flutter over the Rust core | `isn`, `visn` | in progress; currently pinned to an earlier core |
-| `umayl/vscode-isn` | the Visual Studio Code extension: highlighting first, then a language server | `isn` | **built:** the TextMate grammar and highlighting, tested on every program in this document<br>**planned:** integrating the core's semantic tokens, hovers and `isn lsp` |
+| `umayl/vscode-isn` | the Visual Studio Code extension and language-server client | `isn` | **built:** highlighting and LSP client, tested with diagnostics, hover, navigation and semantic tokens where the server supports them<br>**outstanding:** quick fixes require server support; simulated Unicode display of ASCII source with source offsets kept remains unresolved |
 | isn-lang.org (in progress) | the site, drafted in `umayl/isn-website`, with the workbench's web build planned at `isn-lang.org/workbench` and VISN at `isn-lang.org/visn` | `isn` | in progress |
 
 The [roadmap](ROADMAP.md) lists every task, the test that closes it and what is done. An item is checked only when it is implemented and a test reproduces it.

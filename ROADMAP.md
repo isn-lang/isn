@@ -73,7 +73,8 @@ Bare `t` no longer means the reading coordinate. Examples, demonstrations and so
 ### I.C. Check
 
 - [ ] Errors: parse failures, `2v` and `a/2v`, `xₜ: 1`, calling a number, self-calls moving away from their base, same-coordinate reads with nothing above, meaningless arithmetic, a value passed where a stream is read
-- [ ] Warnings: never-wins entries (per key); gaps after a stream starts and a missing terminal sink, for streams containing a span only (points-only lists exempt); likely typos of defined names; `undefined` as a literal endpoint; redundant tags; unlike units added
+- [ ] Warnings: never-wins entries (per key); gaps after a stream starts and a missing terminal sink, for streams containing a span only (points-only lists exempt); likely typos of defined names; `undefined` as a literal endpoint; unlike units added
+- [x] Redundant-tag warning on every tag after the first, including tagged inputs; reports the tag's source span and does not change readings or anchor status. Tested by `redundant_tags` in `tests/redundant_tags.rs`
 - [ ] Hints, each offered only when its rewrite provably changes no reading: `[xₜ ⇒ xₜ + ∞ₜ]` for finite anchors, `[-∞ₜ ⇒ ∞ₜ]`, `[aₜ ⇒ aₜ]`, wrapper streams that are only constants, merging adjacent equal entries
 - [ ] Negative tests: no wrapper hint for `velocity(xₜ + 1ₜ, falling)` (it reads `{}` at x + 0.5); no merge hint for the self-read counterexample in README VIII.F (9 against 8); no point hint for `[undefinedₜ ⇒ undefinedₜ]`, which is not the catcher `[undefinedₜ]`
 - [ ] Direction errors only when no later entry covers part of the recursive scope: `s(a_t){[a_t+1_t=>]:s(a_t-1_t), [a_t+2_t]:1}` reports no error, reads 1 at a + 1 (through one self-call) and at a + 2, and ends as *unfinished* at a + 3
@@ -167,7 +168,7 @@ In `umayl/visn`. The tests named below are in its `tests/visn.rs` and `tests/sce
 - [x] Keys `mark` (`dot`, `line`, `text`), `x`, `y`, `z`, `x2`, `y2`, `z2`, `size`, `fill`, `text`. Tested by `every_mark_and_its_keys`
 - [x] Views as ordinary ISN streams that read the model by calls; an uncovered span draws nothing. Tested by `the_readme_view_is_one_dot_that_turns_red_at_impact` and `a_span_no_scope_covers_draws_nothing`
 - [x] Scenes at a coordinate, and families spread over a value input such as `star(k)`. Tested by `a_family_draws_one_mark_per_point_of_the_list`
-- [x] Paths inside values for animated properties. Tested by `a_path_in_a_value_animates_a_key` and `a_fade_goes_one_channel_at_a_time`
+- Value-position arrows are rejected by VISN's pinned ISN core (`fa5bd5e`), tested by `arrows_in_values_are_core_errors`. Animated properties can instead use explicit inputs, tested by `an_explicit_input_animates_a_key`.
 - [x] Diagnostics for unknown keys, marks and colours. Tested by `an_unknown_key_suggests_the_key_one_edit_away`, `an_unknown_mark_is_named_and_not_drawn`, `each_bad_fill_has_its_own_code_and_is_not_drawn` and `a_bad_fill_says_how_to_bind_or_fix_it`
 - [ ] Edits on the drawing flow back to the text that placed it
 - [x] A scene format the workbench can draw without knowing ISN: [docs/scene.md](https://github.com/umayl/visn/blob/main/docs/scene.md), with the unused-dimension rule and the `position-missing` warning. Tested by `every_scene_in_docs_scene_is_the_real_one`, `every_scene_in_the_readme_is_the_real_one`, `a_scene_uses_the_dimensions_its_marks_write` and `a_mark_without_a_position_the_scene_uses_is_warned_of_and_drawn`

@@ -269,6 +269,9 @@ pub fn compile(src: &str) -> (Program, Vec<Diagnostic>) {
     let lowering_clean = diags.is_empty();
     let mut all = parsed.diags;
     all.append(&mut diags);
+    if parsed_clean {
+        all.append(&mut crate::check::redundant_axis_tags(&parsed.file));
+    }
     if parsed_clean && lowering_clean {
         all.append(&mut crate::check::likely_typos(&prog));
     }

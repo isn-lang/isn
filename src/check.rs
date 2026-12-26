@@ -1,6 +1,6 @@
 //! Conservative static proofs about entries. Inconclusive cases are not reported.
 
-use crate::ast::{Entry, Expr, ExprKind, Span};
+use crate::ast::{Body, Entry, Expr, ExprKind, File, Item, Span};
 use crate::desugar::{CScope, NameResolution, Program, Stream};
 use crate::diag::Diagnostic;
 use crate::num::Num;
@@ -8,6 +8,89 @@ use crate::read;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::sync::Arc;
+
+/// Tags after the first consecutive `_t` do not change the value or anchor.
+pub fn redundant_axis_tags(file: &File) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for item in &file.items {
+        match item {
+            Item::Binding(binding) => visit_tagged_expr(&binding.value, &mut out),
+            Item::Stream(stream) => {
+                for param in &stream.params {
+                    visit_ident_tags(&param.name, &mut out);
+                }
+                visit_body(&stream.body, &mut out);
+            }
+        }
+    }
+    out.sort_by_key(|d| d.location().map_or(usize::MAX, |span| span.start));
+    out
+}
+
+fn visit_body(body: &Body, out: &mut Vec<Diagnostic>) {
+    for entry in &body.entries {
+        match entry {
+            Entry::Scoped { scope, value, .. } => {
+                if let Some(start) = &scope.start {
+                    visit_tagged_expr(start, out);
+                }
+                if let Some(end) = &scope.end {
+                    visit_tagged_expr(end, out);
+                }
+                visit_tagged_expr(value, out);
+            }
+            Entry::Keyed { value, .. } => visit_tagged_expr(value, out),
+            Entry::Call { name, args, .. } => {
+                visit_ident_tags(name, out);
+                for arg in args {
+                    visit_tagged_expr(arg, out);
+                }
+            }
+        }
+    }
+}
+
+fn visit_ident_tags(name: &crate::ast::Ident, out: &mut Vec<Diagnostic>) {
+    for tag in name.tags.iter().skip(1) {
+        redundant_tag(*tag, out);
+    }
+}
+
+fn visit_tagged_expr(expr: &Expr, out: &mut Vec<Diagnostic>) {
+    expr.walk(&mut |node| match &node.kind {
+        ExprKind::Tag(inner, tag) if tagged_through_parens(inner) => {
+            redundant_tag(*tag, out);
+        }
+        ExprKind::Block(body) => {
+            for entry in &body.entries {
+                if let Entry::Call { name, .. } = entry {
+                    visit_ident_tags(name, out);
+                }
+            }
+        }
+        _ => {}
+    });
+}
+
+fn tagged_through_parens(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        match &expr.kind {
+            ExprKind::Paren(inner) => expr = inner,
+            ExprKind::Tag(..) => return true,
+            _ => return false,
+        }
+    }
+}
+
+fn redundant_tag(tag: Span, out: &mut Vec<Diagnostic>) {
+    out.push(
+        Diagnostic::warning("redundant-tag", "the second `_t` does nothing")
+            .primary(tag, "already on the axis")
+            .help("remove this `_t`")
+            .fix(tag, ""),
+    );
+}
 
 /// Free names used in source one edit away from a defined name are likely typos.
 pub fn likely_typos(prog: &Program) -> Vec<Diagnostic> {
