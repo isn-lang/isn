@@ -753,3 +753,41 @@ fn ii_f_power_and_negation_precedence() {
         check("", ii_f_example(section, written), &[("0", expected)]);
     }
 }
+
+#[test]
+fn ii_b_signal_exact_scope_boundaries() {
+    let signal = block("signal()", "");
+    check(&signal, "signal", &[
+        ("-0.0001", "0"), ("0", "1"), ("0.0001", "1"),
+        ("2.9999", "1"), ("3", "2"), ("3.0001", "1"),
+        ("4.9999", "1"), ("5", "1"), ("5.0001", "0"),
+    ]);
+}
+
+#[test]
+fn ii_c_per_key_table_and_exact_boundaries() {
+    let s = block("s()", "mass: full");
+    let readme = readme();
+    let table = readme.split_once("| *t* | Per key (ISN) | Whole block (alternative) |")
+        .expect("README II.C per-key table").1.trim_start_matches(['\r', '\n']);
+    let mut count = 0;
+    for row in table.lines().skip(1).take_while(|line| line.starts_with('|')) {
+        let cells: Vec<_> = row.split('|').map(str::trim).collect();
+        let expected = cells[2].strip_prefix('`').and_then(|cell| cell.strip_suffix('`'))
+            .expect("per-key reading in backticks");
+        check(&s, "s", &[(cells[1], expected)]);
+        count += 1;
+    }
+    assert_eq!(count, 3, "README II.C per-key table rows");
+
+    check(&s, "s", &[
+        ("-0.0001", "no value"),
+        ("0", "{ velocity: falling, mass: full }"),
+        ("0.9999", "{ velocity: falling, mass: full }"),
+        ("1", "{ velocity: speed, mass: full }"),
+        ("1.0001", "{ velocity: speed, mass: full }"),
+        ("1.9999", "{ velocity: speed, mass: full }"),
+        ("2", "{ velocity: speed, mass: full }"),
+        ("2.0001", "{ velocity: speed }"),
+    ]);
+}
