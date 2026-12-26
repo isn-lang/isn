@@ -1802,7 +1802,7 @@ flowchart LR
 | `umayl/visn` | views written in ISN's own syntax | `isn` | **built:** the vocabulary of keys and marks, `visn scene`, the scene format, and the Lanes and Orbit views, tested on examples in its documentation<br>**planned:** edits on the drawing that flow back to the text and drags that write back through known inverses |
 | `umayl/isn-workbench` | an editor and inspector: Flutter over the Rust core | `isn`, `visn` | in progress; currently pinned to an earlier core |
 | `umayl/vscode-isn` | the Visual Studio Code extension and language-server client | `isn` | **built:** highlighting and LSP client, tested with diagnostics, hover, navigation and semantic tokens where the server supports them<br>**outstanding:** quick fixes require server support; simulated Unicode display of ASCII source with source offsets kept remains unresolved |
-| isn-lang.org | the site in `umayl/isn-website`, with VISN at `isn-lang.org/visn` and a workbench prototype at `isn-lang.org/workbench` | `isn` | live; development continues |
+| isn-lang.org | the site in `umayl/isn-website`, with VISN at `isn-lang.org/visn` and the workbench web build planned at `isn-lang.org/workbench` | `isn` | live; development continues |
 
 The [roadmap](ROADMAP.md) lists every task, the test that closes it and what is done. An item is checked only when it is implemented and a test reproduces it.
 
@@ -1890,7 +1890,7 @@ The dot turns red for the one instant of impact. Per-key precedence keeps its po
 
 ### XI.C. The workbench
 
-A [workbench prototype](https://isn-lang.org/workbench) is available and remains in development, currently against an earlier core. Its aim is to make the queries in [VII.F](#viif-queries) things to touch: a minimal, dark surface on which you scrub along the axis and watch readings change. The intended inspector links a value to its winning line and the trail behind that line; dragging a drawn mark will edit the text that placed it. Choices are intended to stay in a trail that can be walked back. The workbench adds no meaning: everything it shows is a query over the same winners.
+A workbench prototype is in development in [umayl/isn-workbench](https://github.com/umayl/isn-workbench), currently against an earlier core. Its aim is to make the queries in [VII.F](#viif-queries) things to touch: a minimal, dark surface on which you scrub along the axis and watch readings change. The intended inspector links a value to its winning line and the trail behind that line; dragging a drawn mark will edit the text that placed it. Choices are intended to stay in a trail that can be walked back. The workbench adds no meaning: everything it shows is a query over the same winners.
 
 The intended panels are:
 
