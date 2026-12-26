@@ -791,3 +791,30 @@ fn ii_c_per_key_table_and_exact_boundaries() {
         ("2.0001", "{ velocity: speed }"),
     ]);
 }
+
+#[test]
+fn v_patterns_exact_scope_boundaries() {
+    let launch = block("launch(", "");
+    check(&launch, "launch(5_t)", &[
+        ("4.9999", "waiting"), ("5", "ignition"), ("5.0001", "waiting"),
+        ("6.9999", "waiting"), ("7", "liftoff"), ("7.0001", "waiting"),
+    ]);
+
+    let running = format!("{}\n{}", block("xs()", ""), block("running(", ""));
+    check(&running, "running(xs, 0_t)", &[
+        ("0.9999", "3"), ("1", "4"), ("1.0001", "4"),
+        ("1.9999", "4"), ("2", "8"), ("2.0001", "8"),
+    ]);
+
+    let turnstile = block("coin()", "turnstile");
+    check(&turnstile, "turnstile(1_t, 0)", &[
+        ("1.9999", "0"), ("2", "1"), ("2.0001", "1"),
+        ("3.9999", "1"), ("4", "0"), ("4.0001", "0"),
+    ]);
+
+    let monitor = block("engine_off(c)", "");
+    for (landed, expected) in [("4.9999", "5"), ("5", "5"), ("5.0001", "0")] {
+        let src = format!("{monitor}\nlanded: {landed}\nengine(c): c\n");
+        check(&src, "engine_off(5)", &[("5", expected)]);
+    }
+}
