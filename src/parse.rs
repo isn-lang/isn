@@ -273,6 +273,7 @@ impl<'a> Parser<'a> {
                 continue;
             }
             self.recover_in_body();
+            self.eat(Tok::Comma);
         }
         self.expect(Tok::RBrace, "to close the body");
         Body { entries, span: Span::new(start, self.prev_end()) }
@@ -284,10 +285,7 @@ impl<'a> Parser<'a> {
         loop {
             match self.kind() {
                 Tok::Eof => return,
-                Tok::Comma if self.depth == base => {
-                    self.bump();
-                    return;
-                }
+                Tok::Comma if self.depth == base => return,
                 Tok::RBrace if self.depth == base => return,
                 _ => {
                     self.bump();

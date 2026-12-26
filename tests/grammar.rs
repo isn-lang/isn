@@ -72,6 +72,18 @@ fn superscript_powers_parse_as_powers() {
 }
 
 #[test]
+fn superscript_exponents_have_at_most_one_leading_minus() {
+    for source in ["2⁻⁻¹", "2⁻⁻⁻²"] {
+        let (_, diagnostics) = parse_value(source);
+        assert!(!diagnostics.is_empty(), "{source} was accepted");
+    }
+    for source in ["2⁰", "2⁻¹", "2⁻¹⁰", "2^- -2"] {
+        let (_, diagnostics) = parse_value(source);
+        assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
+    }
+}
+
+#[test]
 fn layout_ends_bindings_but_not_values_inside_brackets() {
     let parsed = parse("first: { a: 1,\n b: 2, }\nsecond: 3\n");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
@@ -160,4 +172,22 @@ fn block_values_reject_parameterized_declarations() {
         "{:?}",
         parsed.diags
     );
+}
+
+#[test]
+fn malformed_block_entry_does_not_hide_following_entries() {
+    for source in [
+        "s() { bad, kept: 1, last: 2 }",
+        "s() { bad 3, kept: 1, last: 2 }",
+        "s() { first: 1 : ignored, kept: 1, last: 2 }",
+    ] {
+        let parsed = parse(source);
+        assert_eq!(parsed.diags.len(), 1, "{source}: {:?}", parsed.diags);
+        let Item::Stream(stream) = &parsed.file.items[0] else { panic!() };
+        let names = stream.body.entries.iter().filter_map(|entry| match entry {
+            Entry::Keyed { name, .. } => Some(name.name.as_str()),
+            _ => None,
+        }).collect::<Vec<_>>();
+        assert!(names.ends_with(&["kept", "last"]), "{source}: {names:?}");
+    }
 }

@@ -274,6 +274,9 @@ impl<'a> Lexer<'a> {
         let mut digits_start = None;
         while let Some(c) = self.peek() {
             let Some(d) = superscript(c) else { break };
+            if d == '-' && !first {
+                break;
+            }
             let at = self.pos;
             self.pos += c.len_utf8();
             if first {
@@ -281,10 +284,6 @@ impl<'a> Lexer<'a> {
                 first = false;
             }
             if d == '-' {
-                if !digits.is_empty() {
-                    self.pos = at;
-                    break;
-                }
                 self.push(Tok::Minus, at, self.pos, "");
             } else {
                 digits_start.get_or_insert(at);

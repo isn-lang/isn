@@ -1,12 +1,37 @@
 use std::path::Path;
 use std::process::{Command, Output};
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 
 fn run(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_isn"))
         .args(args)
         .output()
         .unwrap()
+}
+
+#[test]
+fn check_and_read_reject_repeated_superscript_minus() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!(".superscript_cli_{}.isn", std::process::id()));
+    let path_text = path.to_string_lossy().into_owned();
+    let mut file = OpenOptions::new().write(true).create_new(true).open(&path).unwrap();
+    file.write_all("answer: 2⁻⁻¹\n".as_bytes()).unwrap();
+    drop(file);
+    let invalid_check = run(&["check", &path_text]);
+    let invalid_read = run(&["read", &path_text, "answer", "--at", "0"]);
+    fs::write(&path, "answer: 2⁻¹\n").unwrap();
+    let valid_check = run(&["check", &path_text]);
+    let valid_read = run(&["read", &path_text, "answer", "--at", "0"]);
+    let invalid_query = run(&["read", &path_text, "2⁻⁻¹", "--at", "0"]);
+    fs::remove_file(&path).unwrap();
+
+    assert_eq!(invalid_check.status.code(), Some(1));
+    assert_eq!(invalid_read.status.code(), Some(1));
+    assert_eq!(invalid_query.status.code(), Some(1));
+    assert!(valid_check.status.success());
+    assert!(valid_read.status.success());
+    assert!(String::from_utf8_lossy(&valid_read.stdout).starts_with("0.5\n"));
 }
 
 fn example() -> String {
