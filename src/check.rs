@@ -209,33 +209,6 @@ fn one_edit_apart(a: &str, b: &str) -> bool {
     }
 }
 
-#[cfg(test)]
-mod typo_tests {
-    use super::one_edit_apart;
-
-    #[test]
-    fn exactly_one_unicode_scalar_edit() {
-        for (a, b, expected) in [
-            ("", "", false),
-            ("", "é", true),
-            ("é", "", true),
-            ("a", "a", false),
-            ("é", "ø", true),
-            ("café", "cafés", true),
-            ("café", "cafè", true),
-            ("café", "cfe", false),
-            ("ab", "ba", false),
-            ("aaaa", "aaba", true),
-            ("abc", "axbc", true),
-            ("abc", "axbd", false),
-            ("abc", "abcdef", false),
-        ] {
-            assert_eq!(one_edit_apart(a, b), expected, "{a:?} {b:?}");
-            assert_eq!(one_edit_apart(b, a), expected, "{b:?} {a:?}");
-        }
-    }
-}
-
 /// Later plain entries together cover this entry wherever the reader can reach it.
 #[derive(Clone, Debug)]
 pub struct NeverWinsProof {
@@ -526,6 +499,33 @@ fn coverage(prog: &Program, scope: &CScope) -> Option<Coverage> {
             let lo = constant(prog, lo)?;
             let hi = constant(prog, hi)?;
             (lo.cmp_num(&hi) != Ordering::Greater).then_some(Coverage::Range(lo, hi))
+        }
+    }
+}
+
+#[cfg(test)]
+mod typo_tests {
+    use super::one_edit_apart;
+
+    #[test]
+    fn exactly_one_unicode_scalar_edit() {
+        for (a, b, expected) in [
+            ("", "", false),
+            ("", "é", true),
+            ("é", "", true),
+            ("a", "a", false),
+            ("é", "ø", true),
+            ("café", "cafés", true),
+            ("café", "cafè", true),
+            ("café", "cfe", false),
+            ("ab", "ba", false),
+            ("aaaa", "aaba", true),
+            ("abc", "axbc", true),
+            ("abc", "axbd", false),
+            ("abc", "abcdef", false),
+        ] {
+            assert_eq!(one_edit_apart(a, b), expected, "{a:?} {b:?}");
+            assert_eq!(one_edit_apart(b, a), expected, "{b:?} {a:?}");
         }
     }
 }
