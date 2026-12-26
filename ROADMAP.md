@@ -179,7 +179,7 @@ In `umayl/visn`. The tests named below are in its `tests/visn.rs` and `tests/sce
 
 ## IV. Workbench
 
-- [ ] Rust cores exposed to Flutter through a native library on desktop and WebAssembly on the web
+- [x] Rust cores exposed to Flutter through a native library on desktop and WebAssembly on the web. The [bridge tests](https://github.com/umayl/isn-workbench/blob/a8d61c519a9b9caff1d429917f34bf893d94c9d8/packages/isn_core/test/docs_json_test.dart) exercise ISN and VISN; [CI](https://github.com/umayl/isn-workbench/actions/runs/52017387514) runs them on Windows, macOS, Linux and the web
 - [ ] Editor showing ASCII source with Unicode display, keeping source offsets, with diagnostics and quick fixes
 - [ ] Axis timeline: scopes as bars, gaps hatched, a scrubber for *t*
 - [ ] Inspector: the winning declaration for every key, linked to its source, and the upflow tree behind it. It tells apart a model with no value, a view that fails, a mark that is drawn but invisible, and a stale drawing
