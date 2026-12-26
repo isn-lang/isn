@@ -4,11 +4,19 @@ const DOC: &str = include_str!("../docs/patterns.md");
 
 fn source() -> String {
     let doc = DOC.replace('\r', "");
-    doc.split_once("```isn\n")
-        .and_then(|(_, rest)| rest.split_once("\n```"))
-        .expect("patterns document has an ISN example")
-        .0
-        .to_string()
+    let (_, examples) = doc
+        .split_once("```isn\n")
+        .expect("patterns document has an ISN example");
+    examples
+        .split("```isn\n")
+        .map(|example| {
+            example
+                .split_once("\n```")
+                .expect("ISN example has a closing fence")
+                .0
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn read(query: &str, at: &str) -> (Reading, String) {

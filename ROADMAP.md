@@ -14,7 +14,7 @@ ISN is specified in the [README](README.md), and its grammar in [isn.ebnf](isn.e
 
 An item is checked only when it is implemented **and** a test reproduces the behaviour the specification describes.
 
-Bare `t` no longer means the reading coordinate. Examples, demonstrations and solver tests that relied on that behavior need reconsideration; no replacement notation has been decided.
+Bare `t` no longer means the reading coordinate. Where a description needs the position as a value, examples and solvers can pass it as an ordinary input; demonstrations that relied on the former behavior are tracked below.
 
 ## Contents
 
@@ -73,7 +73,7 @@ Bare `t` no longer means the reading coordinate. Examples, demonstrations and so
 ### I.C. Check
 
 - [ ] Errors: parse failures, `2v` and `a/2v`, `xₜ: 1`, calling a number, self-calls moving away from their base, same-coordinate reads with nothing above, meaningless arithmetic, a value passed where a stream is read
-- [ ] Warnings: never-wins entries (per key); gaps after a stream starts and a missing terminal sink, for streams containing a span only (points-only lists exempt); likely typos of defined names; unlike units added
+- [ ] Warnings: never-wins entries (per key); gaps after a stream starts and a missing terminal sink, for streams containing a span only (points-only lists exempt); likely typos of defined names; unlike units added. Likely-typo warnings are built and tested in `tests/likely_typos.rs`; the others remain.
 - [x] A literal `undefined` span endpoint warns without changing its reading; catchers and computed endpoints do not warn. Tested by `tests/undefined_endpoints.rs`
 - [x] Redundant-tag warning on every tag after the first, including tagged inputs; reports the tag's source span and does not change readings or anchor status. Tested by `redundant_tags` in `tests/redundant_tags.rs`
 - [ ] Hints, each offered only when its rewrite provably changes no reading: `[xₜ ⇒ xₜ + ∞ₜ]` for finite anchors, `[-∞ₜ ⇒ ∞ₜ]`, `[aₜ ⇒ aₜ]`, wrapper streams that are only constants, merging adjacent equal entries
@@ -116,7 +116,7 @@ Bare `t` no longer means the reading coordinate. Examples, demonstrations and so
 Each reading in the README becomes a test, so the document cannot drift from the implementation:
 
 - [x] I: the ball and its provenance column
-- [ ] II: `signal`; the per-key table; `boost`; `sensor`, `yaw` and `ramp`; `late`; exact `0.1 + 0.2`; operator precedence (`-x²`, `2^3^2`)
+- [x] II: `signal`; the per-key table; `boost`; `sensor`, `yaw` and `ramp`; `late`; exact `0.1 + 0.2`; operator precedence (`-x²`, `2^3^2`). Tested by the `ii_` tests in `tests/readme.rs`.
 - [ ] III: reading behind and ahead; the recurrence `x`; the direction table; `light`; `total` and its error at 5; the same-coordinate loop; the missing base; `drop` and `bounce`, with and without the rest scope
 - [ ] IV: free names and partial binding; the split on `drop`; `patient`; units, including `lbf`
 - [ ] V: every pattern, on exact boundaries
@@ -129,8 +129,8 @@ Each reading in the README becomes a test, so the document cannot drift from the
 Each of these was explored in a throwaway harness during design. The claims they support enter the README as results only once the reference implementation reproduces them:
 
 - [x] The two-counter construction of README VIII.I, run on a machine that halts and one that does not: [examples/two_counters_halts.isn](examples/two_counters_halts.isn), [examples/two_counters_runs.isn](examples/two_counters_runs.isn). Tested by `two_counters_halting_machine` and `two_counters_machine_that_runs` in tests/demos.rs
-- [ ] A Collatz probe checked up to a horizon, reported as *unproven* beyond it (by the test, until the *ever / never* query of README VII.F exists): [examples/collatz.isn](examples/collatz.isn). Tested by `collatz_every_start_up_to_the_horizon_reaches_one`
-- [ ] Requirements monitors for NASA's FRET finite-state-machine case study, compared against FRET's own formulas: [examples/fret_fsm.isn](examples/fret_fsm.isn). Tested by `fret_fsm_conditions_agree_with_fret`, `fret_fsm_timings_agree_with_fret` and `fret_fsm_monitors_agree_with_fret_on_every_short_trace`
+- [x] A Collatz probe checked up to a horizon, reported as *unproven* beyond it (by the test, until the *ever / never* query of README VII.F exists): [examples/collatz.isn](examples/collatz.isn). Tested by `collatz_every_start_up_to_the_horizon_reaches_one`
+- [x] Requirements monitors for NASA's FRET finite-state-machine case study, compared against FRET's own formulas: [examples/fret_fsm.isn](examples/fret_fsm.isn). Tested by `fret_fsm_conditions_agree_with_fret`, `fret_fsm_timings_agree_with_fret` and `fret_fsm_monitors_agree_with_fret_on_every_short_trace`
 - [ ] A static check for conflicting requirements from scope endpoints alone
 
 ### I.I. Libraries and solvers
@@ -149,7 +149,7 @@ The core never solves ([README III.D](README.md#iiid-what-never-finishes), [X](R
 
 ## II. Benchmarks
 
-Benchmarks start once the core reads and checks, and their results go into the README's benchmarks section. Until then the README makes no claim about speed.
+Exploratory measurements exist, with their limitations noted below. The comparisons remain incomplete; until they are established, the README makes no general claim about speed.
 
 - [ ] Read throughput, cold and memoized. [`read_throughput`](examples/read_throughput.rs) measures cold reads and a separate expression with an intra-read memo hit; it is not an isolated cache-cost comparison. Cross-read memo reuse is not implemented.
 - [ ] Check time against the number of entries, confirming O(n log n) for the line sweep. [`check_scaling`](examples/check_scaling.rs) measures the current interval-tree check on disjoint and paired entries; it does not measure the proposed line sweep or prove its complexity.
@@ -169,11 +169,11 @@ In `umayl/visn`. The tests named below are in its `tests/visn.rs` and `tests/sce
 - [x] Keys `mark` (`dot`, `line`, `text`), `x`, `y`, `z`, `x2`, `y2`, `z2`, `size`, `fill`, `text`. Tested by `every_mark_and_its_keys`
 - [x] Views as ordinary ISN streams that read the model by calls; an uncovered span draws nothing. Tested by `the_readme_view_is_one_dot_that_turns_red_at_impact` and `a_span_no_scope_covers_draws_nothing`
 - [x] Scenes at a coordinate, and families spread over a value input such as `star(k)`. Tested by `a_family_draws_one_mark_per_point_of_the_list`
-- Value-position arrows are rejected by VISN's pinned ISN core (`fa5bd5e`), tested by `arrows_in_values_are_core_errors`. Animated properties can instead use explicit inputs, tested by `an_explicit_input_animates_a_key`.
+- Value-position arrows are rejected by VISN's pinned ISN core (`5cd2337`), tested by `arrows_in_values_are_core_errors`. Animated properties can instead use explicit inputs, tested by `an_explicit_input_animates_a_key`.
 - [x] Diagnostics for unknown keys, marks and colours. Tested by `an_unknown_key_suggests_the_key_one_edit_away`, `an_unknown_mark_is_named_and_not_drawn`, `each_bad_fill_has_its_own_code_and_is_not_drawn` and `a_bad_fill_says_how_to_bind_or_fix_it`
 - [ ] Edits on the drawing flow back to the text that placed it
 - [x] A scene format the workbench can draw without knowing ISN: [docs/scene.md](https://github.com/umayl/visn/blob/main/docs/scene.md), with the unused-dimension rule and the `position-missing` warning. Tested by `every_scene_in_docs_scene_is_the_real_one`, `every_scene_in_the_readme_is_the_real_one`, `a_scene_uses_the_dimensions_its_marks_write` and `a_mark_without_a_position_the_scene_uses_is_warned_of_and_drawn`
-- [ ] Built-in views written in VISN, starting with Lanes (each stream on its own row along the axis) and Orbit (the axis bent into a circle); every other view starts as a copy of one of them
+- [ ] Built-in views written in VISN, starting with Lanes (each stream on its own row along the axis) and Orbit (the axis bent into a circle); every other view starts as a copy of one of them. Lanes and Orbit are built; the copy workflow remains.
 - [ ] Views built from coordinate transforms with known inverses, so dragging a mark through any such view writes back exactly (Orbit inverts by s = hypot(x, y) − r). A drag edits only a literal or binding it identifies uniquely, through a single inverse branch; otherwise it asks which to change or is refused with the reason. Orbit handles a negative radius, more than one turn and a zero turn
 - [ ] Six pictures from other fields, each built from Lanes without new syntax: a piano roll, a Gantt chart, a timing diagram, animation keyframes, a budget and a route profile. One that needs new syntax refutes "VISN adds a vocabulary, not syntax"
 
