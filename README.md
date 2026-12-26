@@ -1007,7 +1007,6 @@ The notation is what a person writes on paper or a whiteboard. The language is t
 | Products | `·` or juxtaposition: `2v`, `½gt²` | `*` only |
 | Powers | superscripts: `t²` | `^`: `t^2`; superscripts accepted |
 | Comments | prose around the text | `//` to the end of the line (provisional) |
-| Meaning | the same | the same |
 
 | Notation | Language |
 | --- | --- |
