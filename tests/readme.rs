@@ -719,3 +719,37 @@ fn iii_d_5_bounce_example_matches_readme() {
         block("g: 9.8", "bounce(")
     );
 }
+
+fn ii_f_example<'a>(section: &'a str, expected: &str) -> &'a str {
+    section.split('`').skip(1).step_by(2).find(|text| *text == expected)
+        .unwrap_or_else(|| panic!("README II.F is missing `{expected}`"))
+}
+
+#[test]
+fn ii_f_exact_decimal_addition() {
+    let readme = readme();
+    let section = readme.split_once("### II.F. Values").unwrap().1.split_once("\n## III.").unwrap().0;
+    let sum = ii_f_example(section, "0.1 + 0.2");
+    let expected = ii_f_example(section, "0.3");
+    assert_eq!(reading("", sum, "0").as_num(), Num::parse_literal(expected));
+
+    let tick = block("tick()", "");
+    let call = ii_f_example(section, "tick(0.1ₜ + 0.2ₜ)");
+    check(&tick, call, &[("0", "1")]);
+    check(&tick, "tick", &[("0.3", "1"), ("0.30000000000000004", "0")]);
+}
+
+#[test]
+fn ii_f_power_and_negation_precedence() {
+    let readme = readme();
+    let section = readme.split_once("### II.F. Values").unwrap().1.split_once("\n## III.").unwrap().0;
+    let symbolic = ii_f_example(section, "-x²");
+    check("", symbolic, &[("0", "-x^2")]);
+    for (x, expected) in [("3", "-9"), ("-3", "-9"), ("0", "0")] {
+        check(&format!("x: {x}\n"), symbolic, &[("0", expected)]);
+    }
+
+    for (written, expected) in [("2^3^2", "512"), ("(2^3)^2", "64"), ("-3^2", "-9")] {
+        check("", ii_f_example(section, written), &[("0", expected)]);
+    }
+}
