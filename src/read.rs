@@ -1763,7 +1763,12 @@ mod tail_work_list_tests {
         let (parsed, parse_diagnostics) = crate::parse::parse_value(query);
         diagnostics.extend(parse_diagnostics);
         let query = crate::desugar::lower_value(&parsed, &mut diagnostics);
-        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(
+            diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.severity != crate::diag::Severity::Error),
+            "{diagnostics:?}"
+        );
         (program, query)
     }
 

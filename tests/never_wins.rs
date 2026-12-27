@@ -210,7 +210,8 @@ fn large_fragmented_unions_share_witness_snapshots() {
     }
     source.push('}');
     let (program, diagnostics) = compile(&source);
-    assert!(diagnostics.is_empty());
+    assert_eq!(diagnostics.len(), 1);
+    assert_eq!(diagnostics[0].code, "missing-sink");
     let result = never_winning_entries(&program);
     assert_eq!(result.len(), n);
     let witnesses = result[0].covered_by();

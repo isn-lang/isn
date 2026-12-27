@@ -39,11 +39,18 @@ fn json_response_propagates_warning_without_losing_the_reading() {
 #[test]
 fn public_api_warns_in_scope_endpoints_but_not_for_malformed_source() {
     let model = Model::compile("falling: 1\ns(falling) {\n [fallng => fallng] : 2,\n}\n");
-    assert_eq!(model.diagnostics().len(), 2);
-    assert!(model
+    let typos: Vec<_> = model
         .diagnostics()
         .iter()
-        .all(|diagnostic| diagnostic.code == "likely-typo"));
+        .filter(|diagnostic| diagnostic.code == "likely-typo")
+        .collect();
+    assert_eq!(typos.len(), 2);
+    assert!(
+        model
+            .diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.code == "coverage-depends")
+    );
 
     let model = Model::compile("falling: 1\ns() {\n [=>] : fallng\n");
     assert!(!model

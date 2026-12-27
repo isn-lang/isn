@@ -31,7 +31,7 @@ fn each_literal_span_endpoint_has_its_own_exact_source_span() {
 }
 
 #[test]
-fn catcher_computed_endpoints_and_undefined_values_do_not_warn() {
+fn catcher_computed_endpoints_do_not_get_gap_or_sink_verdicts() {
     let source = "missing: undefined\n\
         s() {\n\
             [undefinedₜ]: undefined,\n\
@@ -42,7 +42,9 @@ fn catcher_computed_endpoints_and_undefined_values_do_not_warn() {
             [=>]: { value: undefined },\n\
         }\n";
     let (_, diagnostics) = compile(source);
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(diagnostics[0].code, "coverage-depends");
+    assert_eq!(diagnostics[0].severity, Severity::Info);
 }
 
 #[test]

@@ -44,9 +44,11 @@ fn read(source: &str, query: String) -> String {
         };
         let r = respond(&req);
         assert!(
-            r.diagnostics.is_empty(),
+            r.diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.code == "coverage-incomplete"),
             "{:?}",
-            r.diagnostics.first().map(|d| &d.message)
+            r.diagnostics.iter().map(|d| &d.message).collect::<Vec<_>>()
         );
         match r.reading {
             Some(Reading::Value {

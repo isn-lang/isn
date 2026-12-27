@@ -1,7 +1,7 @@
 use isn::api::Request;
 use isn::api::{
     Coordinate, CoverageOutcome, DependencyKind, DependencyNode, ExecutionCoordinate, Model,
-    Reading, Upflow, Value, respond,
+    Reading, Severity, Upflow, Value, respond,
 };
 use serde_json::json;
 
@@ -17,7 +17,14 @@ total() {\n\
 
 fn completed(source: &str, query: &str, at: i64) -> (Reading, Vec<usize>, Vec<DependencyNode>) {
     let model = Model::compile(source);
-    assert!(model.diagnostics().is_empty(), "{:?}", model.diagnostics());
+    assert!(
+        !model
+            .diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.severity == Severity::Error),
+        "{:?}",
+        model.diagnostics()
+    );
     let query = model.query(query).unwrap();
     match query.upflow(&Coordinate::integer(at), Some(100)) {
         Upflow::Complete {
@@ -373,7 +380,14 @@ object() {\n\
 #[test]
 fn conditional_scope_splits_do_not_return_a_partial_dependency_tree() {
     let model = Model::compile("x() {\n    [edge ⇒] : 1,\n}\n");
-    assert!(model.diagnostics().is_empty(), "{:?}", model.diagnostics());
+    assert!(
+        !model
+            .diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.severity == Severity::Error),
+        "{:?}",
+        model.diagnostics()
+    );
     let query = model.query("x").unwrap();
     assert!(matches!(
         query.upflow(&Coordinate::integer(1), Some(100)),

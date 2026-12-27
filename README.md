@@ -13,7 +13,7 @@ Perhaps the divergence is a consequence of the notations themselves. If both fie
 
 What follows is that notation: **ISN** (Interval-Scoped Notation), a declarative notation for hybrid continuous-discrete streams, and a strict language derived from it.
 
-`isn check` reports errors, likely-typo, redundant-tag and literal undefined-endpoint warnings, `isn read` prints readings and available source provenance, and `isn json` returns [readings](#g-reading) with their provenance ([XI.A](#xia-the-toolchain)). Programs below may carry *Tested by* links to [tests/readme.rs](tests/readme.rs). Most warnings, hints, info and the queries of [VII.F](#viif-queries) are specified but not built, and the [roadmap](ROADMAP.md) separates what is specified from what is implemented and tested. Two companion projects build on it: **VISN**, views written in ISN's own syntax, whose vocabulary and scene format are built in [umayl/visn](https://github.com/umayl/visn); and a **workbench** for editing, scrubbing and inspecting both, now a prototype in development ([XI](#xi-ecosystem-and-roadmap)).
+`isn check` reports errors, likely-typo, redundant-tag, literal undefined-endpoint, and proven gap/missing-sink diagnostics; some unsupported endpoint orders are marked inconclusive. `isn read` prints readings and available source provenance, and `isn json` returns [readings](#g-reading) with their provenance ([XI.A](#xia-the-toolchain)). Programs below may carry *Tested by* links to [tests/readme.rs](tests/readme.rs). Most other warnings, hints, info and the queries of [VII.F](#viif-queries) are specified but not built, and the [roadmap](ROADMAP.md) separates what is specified from what is implemented and tested. Two companion projects build on it: **VISN**, views written in ISN's own syntax, whose vocabulary and scene format are built in [umayl/visn](https://github.com/umayl/visn); and a **workbench** for editing, scrubbing and inspecting both, now a prototype in development ([XI](#xi-ecosystem-and-roadmap)).
 
 ## Contents
 
@@ -330,7 +330,7 @@ Visibility is per stream, not per file. Any stream can call any other, above or 
 
 A coordinate that no scope covers has no value. [Gaps](#g-gap) are legal and deliberate: they are how a stream says *nothing here*, and they are never filled silently. Because the bounds of every scope are written on the page, a discontinuity is visible where it occurs instead of hidden in the logic.
 
-Two warnings, specified but not built yet, guard against accidents. Once a stream with a span has started, an uncovered stretch is a warning. So is a last span that stops short of ∞ₜ: the final transition should be a **[terminal sink](#g-terminal-sink)**, a scope that reaches ∞ₜ, so the stream stays defined after its last change. A stream of points alone is a list, read at its points, and neither warning applies to it.
+Two warnings guard against accidents. Once a stream with a span has started, an uncovered stretch between covered pieces is a warning. So is a last covered piece that stops short of ∞ₜ: the final transition should be a **[terminal sink](#g-terminal-sink)**, a scope that reaches ∞ₜ, so the stream stays defined after its last change. A stream of points alone is a list, read at its points, and neither warning applies to it. The implementation decides these checks exactly for constant endpoints and supported negation/addition/subtraction forms that reduce to constants or one shared finite anchor plus constants. When endpoint arithmetic uses an anchor, its gap/sink result is conditional on that anchor being finite and exact: approximate arithmetic can round distinct offsets to the same coordinate or overflow to infinity. Algebraic cancellation retains its finite and exact preconditions; unsupported or potentially undefined arithmetic receives an inconclusive info diagnostic rather than an unconditional gap or sink verdict. Within those supported endpoint classes, it checks nested literal-block keys after clipping by their enclosing scopes. When a literal `undefined` endpoint already has its own warning, no duplicate coverage info is added. Conditional coverage cases and checks through called stream results remain incomplete.
 
 **`undefined` is a declaration.** It claims its scope like any other value and wins or loses by order:
 
@@ -342,7 +342,7 @@ sensor() {
 }
 ```
 
-A gap and `undefined` both mean *no value*, but only `undefined` overrides: a gap cannot hide what an earlier entry declared. Writing `undefined` also tells the checker a gap is deliberate, so the planned gap warning stays quiet.
+A gap and `undefined` both mean *no value*, but only `undefined` overrides: a gap cannot hide what an earlier entry declared. Writing `undefined` also tells the checker a gap is deliberate, so the gap warning stays quiet.
 
 **`[undefinedₜ]` catches a missing coordinate.** When a stream is read at a coordinate that itself has no value, the only entry that can answer is `[undefinedₜ]`, the [catcher](#g-catcher). `[⇒]` covers every number but never catches `undefined`, so a fallback cannot hide a failed input.
 
@@ -1176,7 +1176,7 @@ A checker that used its own idea of precedence could disagree with the reader. H
 | `read` | winners, readings and provenance ([VII.D](#viid-how-a-reading-is-computed)), and cases over free names | built: [src/read.rs](src/read.rs) |
 | `diag` | one diagnostic structure, rendered as compiler text or as JSON | built: [src/diag.rs](src/diag.rs) |
 | `api` | the boundary for hosts: a JSON request in, a JSON response out ([docs/json.md](docs/json.md)) | built: [src/api.rs](src/api.rs) |
-| `check` | warnings, hints and info ([VII.G](#viig-diagnostics)) | likely-typo, redundant-tag and literal undefined-endpoint warnings built; others planned |
+| `check` | warnings, hints and info ([VII.G](#viig-diagnostics)) | likely-typo, redundant-tag, literal undefined-endpoint, and exact supported gap/missing-sink checks built; some unsupported endpoint orders are marked inconclusive; others planned |
 | queries | upflow, downflow, read span, inverse, coverage, ever / never ([VII.F](#viif-queries)) | planned |
 
 `resolve`, a separate stage in the first design, became part of `desugar`: the core it produces already has every name resolved.
@@ -1211,12 +1211,12 @@ Every diagnostic follows one policy, and every one names a line and offers a fix
 | Severity | Means | Example | State |
 | --- | --- | --- | --- |
 | error | the text has no meaning | `2v` in the language; `-inf + inf` | built |
-| warning | the text has a meaning, but probably not the one intended | a likely typo; a declaration that never wins | likely typos, redundant tags and literal undefined endpoints built; others planned |
+| warning | the text has a meaning, but probably not the one intended | a likely typo; a declaration that never wins | likely typos, redundant tags, literal undefined endpoints, and exact supported gap/missing-sink checks built; others planned |
 | hint | a simpler spelling that provably reads the same | `[x_t => x_t + inf_t]` to `[x_t =>]` | planned |
-| info | a fact worth seeing | free inputs; a call that reads 1_t behind | planned |
+| info | a fact worth seeing | unsupported coverage order; free inputs; a call that reads 1_t behind | coverage-inconclusive notices built; other info planned |
 
 > [!NOTE]
-> Today the implementation reports errors, likely-typo, redundant-tag and literal undefined-endpoint warnings. Other warnings, hints and info are specified below but not yet emitted.
+> The implementation reports errors, likely-typo, redundant-tag, literal undefined-endpoint, and exact supported gap/missing-sink warnings. It emits info rather than a verdict for unsupported or input-dependent scope order, except when a literal `undefined` endpoint already has its own warning. Conditional gap/sink cases, never-wins warnings, and hints remain unimplemented.
 
 **Errors before any read.** `isn check FILE` prints every error a file has before anything is read, and exits with 1 if there is one. The blocks below are its real output, and a test reproduces each:
 
@@ -1306,10 +1306,63 @@ warning: the second `_t` does nothing
 ```
 <sub>Tested by [`documented_nested_call_example_has_local_help_and_fix`](tests/redundant_tags.rs) and [`check_cli_prints_redundant_tag_warning_without_failing`](tests/redundant_tags.rs)</sub>
 
-**Planned.** The remaining diagnostics that the checker will add are specified in full, as their output will look. They are folded, because no tool prints them yet.
+**Built coverage diagnostics.** The checker warns on proven gaps and missing terminal sinks, and reports some unsupported endpoint orders as inconclusive info. The examples below are rendered in the same format as `isn check`.
+
+```text
+warning: `level` has no value between 3 and 5
+ --> coverage.isn:2:13
+  |
+2 |     [0_t => 3_t] : 1,
+  |             ^^^ covered up to here
+3 |     [5_t =>] : 2,
+  |      --- and from here
+  |
+  = note: a read between 3 and 5 has no value
+  = help: if the gap is deliberate, cover it with `[3_t => 5_t] : undefined`
+
+warning: `burn` has no value after 5
+ --> coverage.isn:6:13
+  |
+6 |     [0_t => 5_t] : 1,
+  |             ^^^ the last scope ends here
+  |
+  = help: end with a scope that reaches `inf_t`, such as `[5_t =>] : 0`
+```
+<sub>Tested by `renders_gap_and_missing_sink_diagnostics_as_documented` and the coverage cases in [`tests/coverage_warnings.rs`](tests/coverage_warnings.rs)</sub>
+
+When endpoint order depends on inputs, the checker does not infer a gap or sink:
+
+```text
+info: coverage of `moving` depends on inputs
+ --> moving.isn:2:5
+  |
+2 |     [0_t => a_t] : 1,
+  |     ^^^^^^^^^^^^ no unconditional coverage verdict
+  |
+  = note: scope endpoints depend on a, b
+  = note: no gap or missing-sink warning was inferred for this stream
+```
+<sub>Tested by `renders_input_dependent_coverage_as_inconclusive_info`</sub>
+
+The literal `undefined` endpoint warning remains separate and suppresses an extra coverage notice for that stream:
+
+```text
+warning: `undefined` as an endpoint makes coverage unknown
+ --> patient.isn:3:13
+  |
+3 |     [3_t => undefined_t] : sick,
+  |             ^^^^^^^^^^^ this endpoint makes coverage unknown
+  |
+  = help: omit the bound if the span is unbounded in this direction
+  = help: if the bound is real but unknown, use a free name
+  = help: if nothing belongs here, leave a gap or declare `: undefined`
+```
+<sub>Tested by [`tests/undefined_endpoints.rs`](tests/undefined_endpoints.rs)</sub>
+
+**Planned.** The remaining diagnostics that the checker will add are specified in full, as their output will look. They are folded because no tool prints them yet.
 
 <details>
-<summary>Planned: one error, five warnings, five hints and two notes</summary>
+<summary>Planned: one error, two warnings, five hints and two info examples</summary>
 
 **An error.** A self-call that moves away from its base ([III.B](#iiib-reading-behind-and-ahead)). Today such a read ends unfinished instead.
 
@@ -1343,38 +1396,6 @@ warning: `velocity: stopped` never wins
   |
   = note: later wins, so the impact must come after the span it overrides
   = help: move lines 5 to 7 below line 11
-
-warning: `level` has no value between 3 and 5
- --> level.isn:2:13
-  |
-1 | level() {
-2 |     [0_t => 3_t] : 1,
-  |             --- covered up to here
-3 |     [5_t =>] : 2,
-  |      --- and from here
-  |
-  = note: a read between 3 and 5 has no value
-  = help: if the gap is deliberate, say so: `[3_t => 5_t] : undefined` above line 2
-
-warning: `burn` has no value after 5
- --> burn.isn:2:13
-  |
-1 | burn() {
-2 |     [0_t => 5_t] : 1,
-  |             ^^^ the last scope ends here
-  |
-  = help: end with a scope that reaches inf_t, such as `[5_t =>] : 0`
-
-warning: `undefined` as an endpoint makes coverage unknown
- --> patient.isn:3:13
-  |
-2 |     [=>] : well,
-3 |     [3_t => undefined_t] : sick,
-  |             ^^^^^^^^^^^ every reading from 3 on is `undefined`
-  |
-  = help: if it never ends, omit the end: `[3_t =>]`
-  = help: if the end is real but unknown, name it: `[3_t => r_t]`
-  = help: if nothing belongs here, leave a gap or declare `: undefined`
 
 warning: adding `m` to `s`
  --> mix.isn:2:12
@@ -1796,7 +1817,7 @@ ISN wins no single row. What it attempts is the combination: one text that is re
 * **One axis.** Several progressions are written as streams with value inputs, such as a family `star(k)` read over a list's coordinates ([V.F](#vf-lists-and-families)). There is no second subscript.
 * **Units are only symbols.** They multiply, cancel and convert, but there are no dimension types, and `m` for metre collides with `m` for mass.
 * **Readability is unmeasured.** The motivation is that placement is easier to read than conditional logic. That has not been tested, nor has the scale at which dense, industrial descriptions bring the friction back.
-* **Diagnostics are partial.** The reader, `isn check`, `isn read` and `isn json` are built, and the readings in this document that a test reads are linked to it. Likely-typo, redundant-tag and literal undefined-endpoint warnings are built; other warnings, hints, info and the queries remain specified rather than built ([XI](#xi-ecosystem-and-roadmap)).
+* **Diagnostics are partial.** The reader, `isn check`, `isn read` and `isn json` are built, and the readings in this document that a test reads are linked to it. Likely-typo, redundant-tag, literal undefined-endpoint and exact supported gap/missing-sink checks are built. Some unsupported endpoint orders are reported as inconclusive, unless a literal `undefined` endpoint already has its own warning; conditional gap/sink cases, never-wins warnings, hints, and other info remain specified rather than built ([XI](#xi-ecosystem-and-roadmap)).
 
 <sub>[← IX. Related work](#ix-related-work) · [↑ contents](#contents) · [XI. Ecosystem and roadmap →](#xi-ecosystem-and-roadmap)</sub>
 
@@ -1814,7 +1835,7 @@ flowchart LR
 
 | Project | Holds | Builds on | State |
 | --- | --- | --- | --- |
-| `umayl/isn`, this one | the specification, [grammar](isn.ebnf), reference implementation in Rust, and proofs | nothing | **built:** parser, desugarer, reader, `isn check`, `isn read`, `isn json`, `isn lsp`, likely-typo, redundant-tag and literal undefined-endpoint warnings<br>**planned:** other warnings, hints and info; the queries of [VII.F](#viif-queries) |
+| `umayl/isn`, this one | the specification, [grammar](isn.ebnf), reference implementation in Rust, and proofs | nothing | **built:** parser, desugarer, reader, `isn check`, `isn read`, `isn json`, `isn lsp`, likely-typo, redundant-tag, literal undefined-endpoint, and exact supported gap/missing-sink diagnostics<br>**partial:** inconclusive info for unsupported endpoint order; nested checks descend through literal blocks only within supported endpoint classes, not through called stream results<br>**planned:** conditional gap/sink cases, never-wins warnings, hints and other info; the queries of [VII.F](#viif-queries) |
 | `umayl/visn` | views written in ISN's own syntax | `isn` | **built:** the vocabulary of keys and marks, `visn scene`, the scene format, and the Lanes and Orbit views, tested on examples in its documentation<br>**planned:** edits on the drawing that flow back to the text and drags that write back through known inverses |
 | `umayl/isn-workbench` | an editor and inspector: Flutter over the Rust core | `isn`, `visn` | in progress; currently pinned to an earlier core |
 | `umayl/vscode-isn` | the Visual Studio Code extension and language-server client | `isn` | **built:** highlighting and LSP client, tested with diagnostics, hover, navigation and semantic tokens where the server supports them<br>**outstanding:** quick fixes require server support; simulated Unicode display of ASCII source with source offsets kept remains unresolved |
@@ -1872,7 +1893,7 @@ A request holds a program, a value to read and a coordinate to read it at. Here 
 ```
 <sub>Tested by [`xi_a_the_toolchain`](tests/readme.rs#L646-L677)</sub>
 
-The reading is 2, and `from` is its provenance: line 4, the point `[3ₜ] : 2`. A host draws, checks or links back to the source from this alone. [docs/json.md](docs/json.md) specifies every field, every kind of reading and value, the optional `budget` and `outline`, and the Rust API beneath the JSON. `diagnostics` includes errors and warnings ([VII.G](#viig-diagnostics)).
+The reading is 2, and `from` is its provenance: line 4, the point `[3ₜ] : 2`. A host draws, checks or links back to the source from this alone. [docs/json.md](docs/json.md) specifies every field, every kind of reading and value, the optional `budget` and `outline`, and the Rust API beneath the JSON. `diagnostics` carries source errors, warnings and info ([VII.G](#viig-diagnostics)).
 
 ### XI.B. VISN
 

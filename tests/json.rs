@@ -118,7 +118,12 @@ fn read_many_gives_what_read_gives_in_order() {
 fn outline_exposes_block_keys_and_spans_even_when_their_entry_never_wins() {
     let source = "s() { [0_t]: { hidden: { nested: 1 } }, [0_t]: 2 }\nt() { [=>]: { g(0_t) } }\n";
     let model = Model::compile(source);
-    assert!(model.diagnostics().is_empty());
+    assert!(
+        model
+            .diagnostics()
+            .iter()
+            .all(|diagnostic| diagnostic.severity != isn::api::Severity::Error)
+    );
     let outline = model.outline();
     let stream = &outline.streams[0];
     assert_eq!(stream.entries.len(), 2);

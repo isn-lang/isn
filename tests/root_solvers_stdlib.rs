@@ -1,4 +1,4 @@
-use isn::api::{Number, Reading, Request, Value, respond};
+use isn::api::{Number, Reading, Request, Severity, Value, respond};
 
 const LIBRARY: &str = include_str!("../stdlib/root_solvers.isn");
 const FUNCTIONS: &str = "
@@ -32,7 +32,10 @@ fn read(source: &str, query: &str, at: &str) -> Reading {
         ..Request::default()
     });
     assert!(
-        response.diagnostics.is_empty(),
+        !response
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.severity == Severity::Error),
         "{:?}",
         response.diagnostics
     );

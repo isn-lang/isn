@@ -123,7 +123,10 @@ fn parameterized_binding_reads_like_its_block_form() {
     let read = |source: &str| {
         let model = Model::compile(source);
         assert!(
-            model.diagnostics().is_empty(),
+            model
+                .diagnostics()
+                .iter()
+                .all(|diagnostic| diagnostic.code == "coverage-incomplete"),
             "{:?}",
             model.diagnostics()
         );

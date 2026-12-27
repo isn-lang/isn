@@ -179,7 +179,21 @@ The outline lists the streams after shorthands are rewritten: the span of each s
 ```json
 {
   "isn_json": 0,
-  "diagnostics": [],
+  "diagnostics": [
+    {
+      "severity": "info",
+      "code": "coverage-incomplete",
+      "message": "nested coverage under `light` was not checked",
+      "labels": [
+        {
+          "span": {"in": "source", "start": 26, "end": 30, "line": 2, "col": 6, "end_line": 2, "end_col": 8},
+          "text": "the value is not a literal block",
+          "primary": true
+        }
+      ],
+      "notes": ["note: nested checks descend through literal blocks; mixed values and potentially block-valued calls are not resolved"]
+    }
+  ],
   "outline": {
     "streams": [
       {
@@ -754,8 +768,12 @@ These are the codes the reader reports today:
 | `likely-typo` | a free name one edit away from an unambiguous defined name |
 | `redundant-tag` | an axis tag after the first consecutive tag |
 | `undefined-endpoint` | a literal `undefined` endpoint in a span |
+| `gap` | an uncovered stretch between checked scopes |
+| `missing-sink` | a checked stream's final scope does not reach `inf_t` |
+| `coverage-depends` | scope order is unsupported or input-dependent |
+| `coverage-incomplete` | nested coverage could not be checked through mixed block/scalar values or a potentially block-valued expression |
 
-`likely-typo`, `redundant-tag` and `undefined-endpoint` are warnings; the other codes in the table are errors. Further warnings, hints and information remain planned.
+`likely-typo`, `redundant-tag`, `undefined-endpoint`, `gap` and `missing-sink` are warnings; `coverage-depends` and `coverage-incomplete` are info. The other codes in the table are errors. Conditional coverage cases and other warnings, hints and information remain planned.
 
 A diagnostic in the source:
 

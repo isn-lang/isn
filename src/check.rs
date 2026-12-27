@@ -1,13 +1,837 @@
-//! Conservative static proofs about entries. Inconclusive cases are not reported.
+//! Conservative static proofs about entries. Inconclusive cases are reported as info.
 
-use crate::ast::{Body, Entry, Expr, ExprKind, File, Item, Span};
+use crate::ast::{BinOp, Body, Entry, Expr, ExprKind, File, Item, Span};
 use crate::desugar::{CScope, NameResolution, Program, Stream};
 use crate::diag::Diagnostic;
 use crate::num::Num;
 use crate::read;
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::sync::Arc;
+
+/// Gap and missing-sink checks for domains whose endpoints have a proven order.
+///
+/// The sweep is exact for constants and for endpoints of the form `anchor + constant`.
+/// Other endpoint expressions get an informational diagnostic rather than an inferred verdict.
+pub fn coverage_warnings(prog: &Program) -> Vec<Diagnostic> {
+    let may_return_block = stream_block_shapes(prog);
+    let constants = Program {
+        src: prog.src.clone(),
+        streams: Vec::new(),
+        index: Default::default(),
+    };
+    let mut out = Vec::new();
+    for stream in &prog.streams {
+        if !stream.entries.iter().any(|entry| entry.explicit_span) {
+            continue;
+        }
+        let anchors: HashSet<&str> = stream
+            .params
+            .iter()
+            .filter(|param| param.anchor)
+            .map(|param| param.name.as_str())
+            .collect();
+        let mut entries = Vec::with_capacity(stream.entries.len());
+        let mut unknown = Vec::new();
+        let mut unknown_nonliteral = false;
+        let mut unknown_bounds = false;
+        let mut has_undefined_endpoint = false;
+        let mut unknown_stream = false;
+        for (order, entry) in stream.entries.iter().enumerate() {
+            let bounds = match &entry.scope {
+                CScope::Catcher { .. } => None,
+                CScope::Range {
+                    lo: lo_expr,
+                    hi: hi_expr,
+                    ..
+                } => {
+                    let lo_form = endpoint_form(&constants, lo_expr, &anchors);
+                    let hi_form = endpoint_form(&constants, hi_expr, &anchors);
+                    match (lo_form, hi_form) {
+                        (Some(lo), Some(hi)) => {
+                            let mut finite_preconditions = lo.finite_preconditions;
+                            finite_preconditions.extend(hi.finite_preconditions);
+                            let mut exact_preconditions = lo.exact_preconditions;
+                            exact_preconditions.extend(hi.exact_preconditions);
+                            Some(Bounds {
+                                lo: lo.bound,
+                                hi: hi.bound,
+                                finite_preconditions,
+                                exact_preconditions,
+                                lo_span: lo_expr.span,
+                                hi_span: hi_expr.span,
+                                order,
+                            })
+                        }
+                        (lo_form, hi_form) => {
+                            unknown_bounds = true;
+                            has_undefined_endpoint |=
+                                matches!(lo_expr.strip().kind, ExprKind::Undefined)
+                                    || matches!(hi_expr.strip().kind, ExprKind::Undefined);
+                            if lo_form.is_none() {
+                                unknown_nonliteral |=
+                                    !matches!(lo_expr.strip().kind, ExprKind::Undefined);
+                            }
+                            if hi_form.is_none() {
+                                unknown_nonliteral |=
+                                    !matches!(hi_expr.strip().kind, ExprKind::Undefined);
+                            }
+                            unknown.extend(endpoint_names(prog, stream, lo_expr));
+                            unknown.extend(endpoint_names(prog, stream, hi_expr));
+                            unknown_stream |= endpoint_uses_stream(prog, stream, lo_expr)
+                                || endpoint_uses_stream(prog, stream, hi_expr);
+                            None
+                        }
+                    }
+                }
+            };
+            entries.push(DomainEntry {
+                bounds,
+                explicit_span: entry.explicit_span,
+                block: entry.block(),
+                opaque_value: entry.block().is_none()
+                    && expression_may_be_block_summary(
+                        prog,
+                        stream,
+                        &entry.value,
+                        &may_return_block,
+                    ),
+            });
+        }
+
+        let family = endpoint_family(&entries);
+        if family.is_none() {
+            unknown.extend(
+                entries
+                    .iter()
+                    .filter_map(|entry| entry.bounds.as_ref())
+                    .flat_map(|bounds| [&bounds.lo, &bounds.hi])
+                    .filter_map(|bound| match bound {
+                        CheckBound::Finite {
+                            anchor: Some(anchor),
+                            ..
+                        } => Some(anchor.clone()),
+                        _ => None,
+                    }),
+            );
+        }
+        if unknown_bounds || family.is_none() {
+            let known_whole_line = entries.iter().any(|entry| {
+                entry.bounds.as_ref().is_some_and(|bounds| {
+                    matches!(bounds.lo, CheckBound::NegInf)
+                        && matches!(bounds.hi, CheckBound::PosInf)
+                })
+            });
+            let has_nested_blocks = entries.iter().any(|entry| entry.block.is_some());
+            if known_whole_line && !has_nested_blocks {
+                if !has_undefined_endpoint && entries.iter().any(|entry| entry.opaque_value) {
+                    let at = entries
+                        .iter()
+                        .filter(|entry| entry.opaque_value)
+                        .find_map(|entry| entry.bounds.as_ref().map(|bounds| bounds.lo_span))
+                        .unwrap_or(stream.span);
+                    out.push(nested_coverage_incomplete(&stream.name, at));
+                }
+                continue;
+            }
+            if has_undefined_endpoint {
+                continue;
+            }
+            if unknown_bounds && !unknown_nonliteral && family.is_some() {
+                continue;
+            }
+            let mut names: Vec<_> = unknown.into_iter().collect();
+            names.sort();
+            names.dedup();
+            let detail = if names.is_empty() {
+                "scope endpoints are not exact constants or one shared anchor plus constants"
+                    .to_owned()
+            } else {
+                format!("scope endpoints depend on {}", names.join(", "))
+            };
+            let message = if !unknown_stream && !names.is_empty() {
+                format!("coverage of `{}` depends on inputs", stream.name)
+            } else {
+                format!("coverage of `{}` could not be proved", stream.name)
+            };
+            let first = stream
+                .entries
+                .iter()
+                .find(|entry| matches!(entry.scope, CScope::Range { .. }))
+                .map(|entry| entry.scope.span())
+                .unwrap_or(stream.span);
+            out.push(
+                Diagnostic::info("coverage-depends", message)
+                    .primary(first, "no unconditional coverage verdict")
+                    .note(detail)
+                    .note("no gap or missing-sink warning was inferred for this stream"),
+            );
+            continue;
+        }
+
+        let family = family.expect("checked above");
+        analyze_domain(
+            prog,
+            stream,
+            &[],
+            &entries,
+            family.as_deref(),
+            &may_return_block,
+            &mut out,
+        );
+    }
+    out.sort_by_key(|d| d.location().map_or(usize::MAX, |span| span.start));
+    out
+}
+
+#[derive(Clone, Debug)]
+struct Bounds {
+    lo: CheckBound,
+    hi: CheckBound,
+    finite_preconditions: BTreeSet<String>,
+    exact_preconditions: BTreeSet<String>,
+    lo_span: Span,
+    hi_span: Span,
+    order: usize,
+}
+
+#[derive(Clone, Debug)]
+enum CheckBound {
+    NegInf,
+    Finite { anchor: Option<String>, offset: Num },
+    PosInf,
+}
+
+impl CheckBound {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match (self, other) {
+            (CheckBound::NegInf, CheckBound::NegInf) | (CheckBound::PosInf, CheckBound::PosInf) => {
+                Ordering::Equal
+            }
+            (CheckBound::NegInf, _) | (_, CheckBound::PosInf) => Ordering::Less,
+            (CheckBound::PosInf, _) | (_, CheckBound::NegInf) => Ordering::Greater,
+            (CheckBound::Finite { offset: a, .. }, CheckBound::Finite { offset: b, .. }) => {
+                a.cmp_num(b)
+            }
+        }
+    }
+
+    fn display(&self) -> String {
+        match self {
+            CheckBound::NegInf => "-inf".to_owned(),
+            CheckBound::PosInf => "inf".to_owned(),
+            CheckBound::Finite {
+                anchor: None,
+                offset,
+            } => offset.to_string(),
+            CheckBound::Finite {
+                anchor: Some(anchor),
+                offset,
+            } if offset.is_zero() => anchor.clone(),
+            CheckBound::Finite {
+                anchor: Some(anchor),
+                offset,
+            } if offset.sign() < 0 => format!("{anchor} - {}", offset.neg()),
+            CheckBound::Finite {
+                anchor: Some(anchor),
+                offset,
+            } => format!("{anchor} + {offset}"),
+        }
+    }
+}
+
+struct Linear {
+    coefficients: BTreeMap<String, Num>,
+    offset: Num,
+    finite_preconditions: BTreeSet<String>,
+    exact_preconditions: BTreeSet<String>,
+}
+
+impl Linear {
+    fn constant(value: Num) -> Self {
+        Self {
+            coefficients: BTreeMap::new(),
+            offset: value,
+            finite_preconditions: BTreeSet::new(),
+            exact_preconditions: BTreeSet::new(),
+        }
+    }
+
+    fn anchor(name: &str) -> Self {
+        Self {
+            coefficients: BTreeMap::from([(name.to_owned(), Num::one())]),
+            offset: Num::zero(),
+            finite_preconditions: BTreeSet::new(),
+            exact_preconditions: BTreeSet::new(),
+        }
+    }
+
+    fn add(self, other: Self, subtract: bool) -> Option<Self> {
+        let mut exact_preconditions = self.exact_preconditions;
+        exact_preconditions.extend(other.exact_preconditions.iter().cloned());
+        exact_preconditions.extend(self.coefficients.keys().cloned());
+        exact_preconditions.extend(other.coefficients.keys().cloned());
+
+        let mut coefficients = self.coefficients;
+        let mut finite_preconditions = self.finite_preconditions;
+        finite_preconditions.extend(other.finite_preconditions);
+        for (name, value) in other.coefficients {
+            let value = if subtract { value.neg() } else { value };
+            let next = match coefficients.remove(&name) {
+                Some(current) => {
+                    // Opposite-signed infinite terms make the source operation undefined.
+                    if current.sign() != value.sign() {
+                        finite_preconditions.insert(name.clone());
+                    }
+                    current.add(&value).ok()?
+                }
+                None => value,
+            };
+            if !finite_exact(&next) {
+                return None;
+            }
+            if !next.is_zero() {
+                coefficients.insert(name, next);
+            }
+        }
+        let offset = if subtract {
+            self.offset.sub(&other.offset).ok()?
+        } else {
+            self.offset.add(&other.offset).ok()?
+        };
+        finite_exact(&offset).then_some(Self {
+            coefficients,
+            offset,
+            finite_preconditions,
+            exact_preconditions,
+        })
+    }
+}
+
+fn finite_exact(value: &Num) -> bool {
+    value.is_exact() && !value.is_infinite()
+}
+
+struct EndpointForm {
+    bound: CheckBound,
+    finite_preconditions: BTreeSet<String>,
+    exact_preconditions: BTreeSet<String>,
+}
+
+fn endpoint_form(prog: &Program, expr: &Expr, anchors: &HashSet<&str>) -> Option<EndpointForm> {
+    if let Some(value) = constant(prog, expr) {
+        let bound = match value {
+            Num::NegInf => Some(CheckBound::NegInf),
+            Num::PosInf => Some(CheckBound::PosInf),
+            value if finite_exact(&value) => Some(CheckBound::Finite {
+                anchor: None,
+                offset: value,
+            }),
+            _ => None,
+        };
+        return bound.map(|bound| EndpointForm {
+            bound,
+            finite_preconditions: BTreeSet::new(),
+            exact_preconditions: BTreeSet::new(),
+        });
+    }
+    let Linear {
+        coefficients,
+        offset,
+        finite_preconditions,
+        exact_preconditions,
+    } = linear_endpoint(expr, anchors)?;
+    let coefficients: Vec<_> = coefficients
+        .into_iter()
+        .filter(|(_, coefficient)| !coefficient.is_zero())
+        .collect();
+    let bound = match coefficients.as_slice() {
+        [] => Some(CheckBound::Finite {
+            anchor: None,
+            offset,
+        }),
+        [(anchor, coefficient)] if coefficient.cmp_num(&Num::one()) == Ordering::Equal => {
+            Some(CheckBound::Finite {
+                anchor: Some(anchor.clone()),
+                offset,
+            })
+        }
+        _ => None,
+    }?;
+    Some(EndpointForm {
+        bound,
+        finite_preconditions,
+        exact_preconditions,
+    })
+}
+
+fn linear_endpoint(expr: &Expr, anchors: &HashSet<&str>) -> Option<Linear> {
+    let expr = expr.strip();
+    match &expr.kind {
+        ExprKind::Num(value) if finite_exact(value) => Some(Linear::constant(value.clone())),
+        ExprKind::Name(name) if anchors.contains(name.as_str()) => Some(Linear::anchor(name)),
+        ExprKind::Neg(inner) => {
+            let mut linear = linear_endpoint(inner, anchors)?;
+            linear.offset = linear.offset.neg();
+            for coefficient in linear.coefficients.values_mut() {
+                *coefficient = coefficient.neg();
+            }
+            Some(linear)
+        }
+        ExprKind::Bin(BinOp::Add, left, right) => {
+            linear_endpoint(left, anchors)?.add(linear_endpoint(right, anchors)?, false)
+        }
+        ExprKind::Bin(BinOp::Sub, left, right) => {
+            linear_endpoint(left, anchors)?.add(linear_endpoint(right, anchors)?, true)
+        }
+        ExprKind::Chain(first, links) => {
+            let mut value = linear_endpoint(first, anchors)?;
+            for link in links {
+                let right = linear_endpoint(&link.rhs, anchors)?;
+                value = match link.op {
+                    BinOp::Add => value.add(right, false)?,
+                    BinOp::Sub => value.add(right, true)?,
+                    _ => return None,
+                };
+            }
+            Some(value)
+        }
+        _ => None,
+    }
+}
+
+fn endpoint_family(entries: &[DomainEntry<'_>]) -> Option<Option<String>> {
+    let mut family = None;
+    let mut saw_finite = false;
+    for bounds in entries.iter().filter_map(|entry| entry.bounds.as_ref()) {
+        for bound in [&bounds.lo, &bounds.hi] {
+            if let CheckBound::Finite { anchor, .. } = bound {
+                if saw_finite && family.as_ref() != Some(anchor) {
+                    return None;
+                }
+                family = Some(anchor.clone());
+                saw_finite = true;
+            }
+        }
+    }
+    Some(family.flatten())
+}
+
+struct DomainEntry<'a> {
+    bounds: Option<Bounds>,
+    explicit_span: bool,
+    block: Option<&'a Body>,
+    opaque_value: bool,
+}
+
+fn endpoint_names(prog: &Program, stream: &Stream, expr: &Expr) -> HashSet<String> {
+    let inputs: HashSet<&str> = stream
+        .params
+        .iter()
+        .map(|param| param.name.as_str())
+        .collect();
+    let mut names = HashSet::new();
+    expr.walk(&mut |node| {
+        if let ExprKind::Name(name) = &node.kind {
+            if inputs.contains(name.as_str())
+                || matches!(
+                    prog.resolve_name(name, false),
+                    NameResolution::Free | NameResolution::Stream(_)
+                )
+            {
+                names.insert(name.clone());
+            }
+        }
+    });
+    names
+}
+
+fn endpoint_uses_stream(prog: &Program, stream: &Stream, expr: &Expr) -> bool {
+    let inputs: HashSet<&str> = stream
+        .params
+        .iter()
+        .map(|param| param.name.as_str())
+        .collect();
+    let mut uses_stream = false;
+    expr.walk(&mut |node| {
+        if let ExprKind::Name(name) = &node.kind {
+            if !inputs.contains(name.as_str())
+                && matches!(prog.resolve_name(name, false), NameResolution::Stream(_))
+            {
+                uses_stream = true;
+            }
+        }
+    });
+    uses_stream
+}
+
+fn stream_block_shapes(prog: &Program) -> Vec<bool> {
+    let mut may_return_block = vec![false; prog.streams.len()];
+    let mut callers = vec![Vec::new(); prog.streams.len()];
+    for (caller, stream) in prog.streams.iter().enumerate() {
+        let mut dependencies = HashSet::new();
+        for entry in &stream.entries {
+            if expression_may_be_block(prog, stream, &entry.value, &mut dependencies) {
+                may_return_block[caller] = true;
+            }
+        }
+        for callee in dependencies {
+            callers[callee].push(caller);
+        }
+    }
+
+    let mut pending: VecDeque<_> = may_return_block
+        .iter()
+        .enumerate()
+        .filter_map(|(index, &may)| may.then_some(index))
+        .collect();
+    while let Some(callee) = pending.pop_front() {
+        for &caller in &callers[callee] {
+            if !may_return_block[caller] {
+                may_return_block[caller] = true;
+                pending.push_back(caller);
+            }
+        }
+    }
+    may_return_block
+}
+
+fn expression_may_be_block(
+    prog: &Program,
+    stream: &Stream,
+    expr: &Expr,
+    dependencies: &mut HashSet<usize>,
+) -> bool {
+    match &expr.strip().kind {
+        ExprKind::Block(_) => true,
+        ExprKind::Call(callee, _) => match &callee.strip().kind {
+            ExprKind::Name(name) => {
+                let has_input = stream.params.iter().any(|param| param.name == *name);
+                match prog.resolve_name(name, has_input) {
+                    NameResolution::Input => true,
+                    NameResolution::Stream(index) => {
+                        dependencies.insert(index);
+                        false
+                    }
+                    NameResolution::Free => false,
+                    NameResolution::Reserved => false,
+                }
+            }
+            _ => true,
+        },
+        ExprKind::Name(name) => {
+            let has_input = stream.params.iter().any(|param| param.name == *name);
+            match prog.resolve_name(name, has_input) {
+                NameResolution::Input => true,
+                NameResolution::Stream(index) => {
+                    dependencies.insert(index);
+                    false
+                }
+                NameResolution::Free | NameResolution::Reserved => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+fn expression_may_be_block_summary(
+    prog: &Program,
+    stream: &Stream,
+    expr: &Expr,
+    may_return_block: &[bool],
+) -> bool {
+    let mut dependencies = HashSet::new();
+    expression_may_be_block(prog, stream, expr, &mut dependencies)
+        || dependencies
+            .into_iter()
+            .any(|index| may_return_block[index])
+}
+
+fn callable_may_be_block(
+    prog: &Program,
+    stream: &Stream,
+    name: &str,
+    may_return_block: &[bool],
+) -> bool {
+    let has_input = stream.params.iter().any(|param| param.name == name);
+    match prog.resolve_name(name, has_input) {
+        NameResolution::Input => true,
+        NameResolution::Stream(index) => may_return_block[index],
+        NameResolution::Free => false,
+        NameResolution::Reserved => false,
+    }
+}
+
+fn nested_coverage_incomplete(label: &str, at: Span) -> Diagnostic {
+    Diagnostic::info(
+        "coverage-incomplete",
+        format!("nested coverage under `{label}` was not checked"),
+    )
+    .primary(at, "the value is not a literal block")
+    .note("nested checks descend through literal blocks; mixed values and potentially block-valued calls are not resolved")
+}
+
+fn analyze_domain(
+    prog: &Program,
+    stream: &Stream,
+    path: &[String],
+    entries: &[DomainEntry<'_>],
+    anchor: Option<&str>,
+    may_return_block: &[bool],
+    out: &mut Vec<Diagnostic>,
+) {
+    let finite_preconditions: BTreeSet<_> = entries
+        .iter()
+        .filter_map(|entry| entry.bounds.as_ref())
+        .flat_map(|bounds| bounds.finite_preconditions.iter().cloned())
+        .collect();
+    let exact_preconditions: BTreeSet<_> = entries
+        .iter()
+        .filter_map(|entry| entry.bounds.as_ref())
+        .flat_map(|bounds| bounds.exact_preconditions.iter().cloned())
+        .collect();
+    if entries.iter().any(|entry| entry.explicit_span) {
+        let mut intervals: Vec<Bounds> = entries
+            .iter()
+            .filter_map(|entry| entry.bounds.as_ref())
+            .filter(|bounds| bounds.lo.cmp(&bounds.hi) != Ordering::Greater)
+            .cloned()
+            .collect();
+        intervals.sort_by(|a, b| {
+            a.lo.cmp(&b.lo)
+                .then_with(|| a.hi.cmp(&b.hi))
+                .then_with(|| a.order.cmp(&b.order))
+        });
+        let label = if path.is_empty() {
+            stream.name.clone()
+        } else {
+            format!("{}.{}", stream.name, path.join("."))
+        };
+        warn_for_intervals(
+            prog,
+            &label,
+            &intervals,
+            anchor,
+            &finite_preconditions,
+            &exact_preconditions,
+            out,
+        );
+    }
+
+    if entries.is_empty() {
+        return;
+    }
+    if entries.iter().any(|entry| entry.block.is_none()) {
+        if entries
+            .iter()
+            .any(|entry| entry.block.is_some() || entry.opaque_value)
+        {
+            let label = if path.is_empty() {
+                stream.name.clone()
+            } else {
+                format!("{}.{}", stream.name, path.join("."))
+            };
+            let at = entries
+                .iter()
+                .filter(|entry| entry.block.is_none())
+                .find_map(|entry| entry.bounds.as_ref().map(|bounds| bounds.lo_span))
+                .unwrap_or(stream.span);
+            out.push(nested_coverage_incomplete(&label, at));
+        }
+        return;
+    }
+    let mut children: BTreeMap<String, Vec<DomainEntry<'_>>> = BTreeMap::new();
+    for parent in entries {
+        let bounds = parent.bounds.clone();
+        let explicit_span = parent.explicit_span;
+        let block = parent.block.expect("all values are blocks");
+        for child in &block.entries {
+            match child {
+                Entry::Keyed { name, value, .. } => {
+                    children
+                        .entry(name.name.clone())
+                        .or_default()
+                        .push(DomainEntry {
+                            bounds: bounds.clone(),
+                            explicit_span,
+                            block: match &value.kind {
+                                ExprKind::Block(body) => Some(body),
+                                _ => None,
+                            },
+                            opaque_value: expression_may_be_block_summary(
+                                prog,
+                                stream,
+                                value,
+                                may_return_block,
+                            ),
+                        });
+                }
+                Entry::Call { name, .. } => {
+                    children
+                        .entry(name.name.clone())
+                        .or_default()
+                        .push(DomainEntry {
+                            bounds: bounds.clone(),
+                            explicit_span,
+                            block: None,
+                            opaque_value: callable_may_be_block(
+                                prog,
+                                stream,
+                                &name.name,
+                                may_return_block,
+                            ),
+                        });
+                }
+                Entry::Scoped { .. } => {}
+            }
+        }
+    }
+    for (key, child_entries) in children {
+        let mut child_path = path.to_vec();
+        child_path.push(key);
+        analyze_domain(
+            prog,
+            stream,
+            &child_path,
+            &child_entries,
+            anchor,
+            may_return_block,
+            out,
+        );
+    }
+}
+
+fn warn_for_intervals(
+    prog: &Program,
+    label: &str,
+    intervals: &[Bounds],
+    anchor: Option<&str>,
+    finite_preconditions: &BTreeSet<String>,
+    exact_preconditions: &BTreeSet<String>,
+    out: &mut Vec<Diagnostic>,
+) {
+    if intervals.is_empty() {
+        return;
+    }
+    let mut merged: Vec<Bounds> = Vec::new();
+    for interval in intervals {
+        let Some(current) = merged.last_mut() else {
+            merged.push(interval.clone());
+            continue;
+        };
+        if interval.lo.cmp(&current.hi) == Ordering::Greater {
+            let left = current.clone();
+            emit_gap(
+                prog,
+                label,
+                &left,
+                interval,
+                anchor,
+                finite_preconditions,
+                exact_preconditions,
+                out,
+            );
+            merged.push(interval.clone());
+        } else if interval.hi.cmp(&current.hi) == Ordering::Greater
+            || (interval.hi.cmp(&current.hi) == Ordering::Equal && interval.order > current.order)
+        {
+            current.hi = interval.hi.clone();
+            current.hi_span = interval.hi_span;
+            current.order = interval.order;
+        }
+    }
+    let last = merged.last().expect("nonempty intervals");
+    if last.hi.cmp(&CheckBound::PosInf) == Ordering::Less {
+        let endpoint = last.hi.display();
+        let text = prog.text(last.hi_span);
+        let mut diagnostic = Diagnostic::warning(
+            "missing-sink",
+            format!("`{label}` has no value after {endpoint}"),
+        )
+        .primary(last.hi_span, "the last scope ends here")
+        .help(format!(
+            "end with a scope that reaches `inf_t`, such as `[{text} =>] : 0`"
+        ));
+        if let Some(note) = precondition_note(anchor, finite_preconditions, exact_preconditions) {
+            diagnostic = diagnostic.note(note);
+        }
+        out.push(diagnostic);
+    }
+}
+
+fn emit_gap(
+    prog: &Program,
+    label: &str,
+    left: &Bounds,
+    right: &Bounds,
+    anchor: Option<&str>,
+    finite_preconditions: &BTreeSet<String>,
+    exact_preconditions: &BTreeSet<String>,
+    out: &mut Vec<Diagnostic>,
+) {
+    let from = left.hi.display();
+    let to = right.lo.display();
+    let left_text = prog.text(left.hi_span);
+    let right_text = prog.text(right.lo_span);
+    let mut diagnostic = Diagnostic::warning(
+        "gap",
+        format!("`{label}` has no value between {from} and {to}"),
+    )
+    .primary(left.hi_span, "covered up to here")
+    .secondary(right.lo_span, "and from here")
+    .note(format!("a read between {from} and {to} has no value"));
+    if !left_text.is_empty() && !right_text.is_empty() {
+        diagnostic = diagnostic.help(format!(
+            "if the gap is deliberate, cover it with `[{left_text} => {right_text}] : undefined`"
+        ));
+    }
+    if let Some(note) = precondition_note(anchor, finite_preconditions, exact_preconditions) {
+        diagnostic = diagnostic.note(note);
+    }
+    out.push(diagnostic);
+}
+
+fn precondition_note(
+    anchor: Option<&str>,
+    finite_preconditions: &BTreeSet<String>,
+    exact_preconditions: &BTreeSet<String>,
+) -> Option<String> {
+    let mut finite_names = finite_preconditions.clone();
+    if let Some(anchor) = anchor {
+        finite_names.insert(anchor.to_owned());
+    }
+    let exact_names = exact_preconditions.clone();
+    finite_names.extend(exact_names.iter().cloned());
+    finite_names.retain(|name| !exact_names.contains(name));
+    if exact_names.is_empty() && finite_names.is_empty() {
+        return None;
+    }
+    let mut conditions = Vec::new();
+    for (names, qualifier) in [
+        (&exact_names, "finite and exact"),
+        (&finite_names, "finite"),
+    ] {
+        if names.is_empty() {
+            continue;
+        }
+        let names: Vec<_> = names.iter().map(|name| format!("`{name}_t`")).collect();
+        let joined = match names.as_slice() {
+            [name] => name.clone(),
+            [first, second] => format!("{first} and {second}"),
+            _ => format!(
+                "{} and {}",
+                names[..names.len() - 1].join(", "),
+                names.last().expect("nonempty")
+            ),
+        };
+        let verb = if names.len() == 1 { "is" } else { "are" };
+        conditions.push(format!("{joined} {verb} {qualifier}"));
+    }
+    Some(format!(
+        "this result holds when {}",
+        conditions.join(", and ")
+    ))
+}
 
 /// A literal undefined span endpoint makes coverage unknown.
 pub fn undefined_endpoints(file: &File) -> Vec<Diagnostic> {
@@ -15,11 +839,16 @@ pub fn undefined_endpoints(file: &File) -> Vec<Diagnostic> {
     for item in &file.items {
         let Item::Stream(stream) = item else { continue };
         for entry in &stream.body.entries {
-            let Entry::Scoped { scope, .. } = entry else { continue };
+            let Entry::Scoped { scope, .. } = entry else {
+                continue;
+            };
             if !scope.arrow {
                 continue;
             }
-            for endpoint in [scope.start.as_ref(), scope.end.as_ref()].into_iter().flatten() {
+            for endpoint in [scope.start.as_ref(), scope.end.as_ref()]
+                .into_iter()
+                .flatten()
+            {
                 if matches!(endpoint.strip().kind, ExprKind::Undefined) {
                     out.push(
                         Diagnostic::warning(
@@ -191,7 +1020,10 @@ fn visit_name(
         let accessible = if inputs.contains(candidate.as_str()) {
             matches!(prog.resolve_name(candidate, true), NameResolution::Input)
         } else if prog.index.contains_key(candidate) {
-            matches!(prog.resolve_name(candidate, false), NameResolution::Stream(_))
+            matches!(
+                prog.resolve_name(candidate, false),
+                NameResolution::Stream(_)
+            )
         } else {
             false
         };
@@ -389,9 +1221,10 @@ fn insert(
     span: Span,
 ) -> Arc<Node> {
     if let Some(node) = node
-        && node.full {
-            return Arc::clone(node);
-        }
+        && node.full
+    {
+        return Arc::clone(node);
+    }
     if first <= lo && hi <= last {
         return Arc::new(Node {
             full: true,

@@ -1,4 +1,4 @@
-use isn::api::{respond, Reading, Request, Value};
+use isn::api::{respond, Reading, Request, Severity, Value};
 
 const LIBRARY: &str = include_str!("../stdlib/solvers.isn");
 const RATES: &str = "
@@ -17,7 +17,10 @@ fn read(extra: &str, query: &str, at: &str) -> Reading {
         ..Request::default()
     });
     assert!(
-        response.diagnostics.is_empty(),
+        !response
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.severity == Severity::Error),
         "{:?}",
         response.diagnostics
     );

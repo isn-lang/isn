@@ -31,6 +31,8 @@ pub struct CParam {
 #[derive(Clone, Debug)]
 pub struct CEntry {
     pub scope: CScope,
+    /// Whether the source explicitly wrote a span (`[a => b]`) rather than a point (`[a]`).
+    pub explicit_span: bool,
     /// A block literal here is merged per key with the blocks around it (README VII.D).
     pub value: Expr,
     pub span: Span,
@@ -114,6 +116,7 @@ impl Program {
                     params: Vec::new(),
                     entries: vec![CEntry {
                         scope: whole(b.name.span),
+                        explicit_span: false,
                         value: lower_value(&b.value, &mut diags),
                         span: b.span,
                     }],
@@ -175,13 +178,23 @@ fn lower_stream(s: &StreamDef, diags: &mut Vec<Diagnostic>) -> Stream {
         .iter()
         .map(|e| match e {
             Entry::Scoped { scope, value, span } => {
-                CEntry { scope: lower_scope(scope, diags), value: lower_value(value, diags), span: *span }
+            CEntry {
+                scope: lower_scope(scope, diags),
+                explicit_span: scope.arrow,
+                value: lower_value(value, diags),
+                span: *span,
             }
+            },
             Entry::Keyed { .. } | Entry::Call { .. } => {
                 let child = lower_child(e, diags);
                 let body = Body { entries: vec![child], span: e.span() };
-                CEntry { scope: whole(e.span()), value: Expr::new(ExprKind::Block(body), e.span()), span: e.span() }
+            CEntry {
+                scope: whole(e.span()),
+                explicit_span: false,
+                value: Expr::new(ExprKind::Block(body), e.span()),
+                span: e.span(),
             }
+            },
         })
         .collect();
     Stream { name: s.name.name.clone(), name_span: s.name.span, params, entries, span: s.span }
@@ -276,6 +289,7 @@ pub fn compile(src: &str) -> (Program, Vec<Diagnostic>) {
     if parsed_clean && lowering_clean {
         all.append(&mut crate::check::likely_typos(&prog));
         all.append(&mut crate::check::undefined_endpoints(&parsed.file));
+        all.append(&mut crate::check::coverage_warnings(&prog));
     }
     (prog, all)
 }
@@ -297,14 +311,26 @@ mod tests {
     #[test]
     fn reserved_names() {
         assert!(messages("t: 1\n").is_empty());
-        assert!(messages("f(t) {\n    [=>] : t,\n}\n").is_empty());
-        assert!(messages("f(progress) {\n    [=>] : progress,\n}\n").is_empty());
+        for source in [
+            "f(t) {\n    [=>] : t,\n}\n",
+            "f(progress) {\n    [=>] : progress,\n}\n",
+        ] {
+            let diagnostics = compile(source).1;
+            assert!(
+                diagnostics
+                    .iter()
+                    .all(|diagnostic| diagnostic.code == "coverage-incomplete"),
+                "{diagnostics:?}"
+            );
+        }
     }
 
     #[test]
     fn an_arrow_in_a_value_is_an_error() {
         assert_eq!(messages("f() {\n    [0_t => 2_t] : 1 => 2,\n}\n"), ["`⇒` marks a scope and belongs inside brackets"]);
-        assert!(messages("dot(x) {\n    [0_t => 2_t] : 0.6 + 0.2*x,\n}\n").is_empty());
+        let diagnostics = compile("dot(x) {\n    [0_t => 2_t] : 0.6 + 0.2*x,\n}\n").1;
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].code, "missing-sink");
     }
 
     #[test]
@@ -321,10 +347,19 @@ mod tests {
         assert!(diags[0].fixes.is_empty());
 
         let (_, diags) = compile("falling: -9.8\ns(fallng) {\n [=>] : fallng,\n}\n");
-        assert!(diags.is_empty());
+        assert!(
+            diags
+                .iter()
+                .all(|diagnostic| diagnostic.code == "coverage-incomplete"),
+            "{diags:?}"
+        );
 
         let (_, diags) = compile("falling: -9.8\ns() {\n [=>] : { fallng: 1 },\n}\n");
-        assert!(diags.is_empty());
+        assert!(
+            diags
+                .iter()
+                .all(|diagnostic| diagnostic.code == "coverage-incomplete")
+        );
 
         let (_, diags) = compile("s() {\n [=>] : sqrt(2),\n}\n");
         assert!(diags.is_empty());
@@ -337,7 +372,11 @@ mod tests {
     #[test]
     fn likely_typos_use_visible_names_and_do_not_report_ambiguity() {
         let (_, diags) = compile("s() {\n [=>] : { ax: 1 },\n [=>] : ay,\n}\n");
-        assert!(diags.is_empty());
+        assert!(
+            diags
+                .iter()
+                .all(|diagnostic| diagnostic.code == "coverage-incomplete")
+        );
 
         let (_, diags) = compile("cat: 1\nbat: 1\ns() {\n [=>] : hat,\n}\n");
         assert!(diags.is_empty());

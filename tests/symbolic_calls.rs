@@ -1,4 +1,4 @@
-use isn::api::{Reading, Request, Value, respond};
+use isn::api::{Reading, Request, Severity, Value, respond};
 
 fn read(source: &str, query: &str, at: &str) -> Reading {
     let response = respond(&Request {
@@ -7,7 +7,14 @@ fn read(source: &str, query: &str, at: &str) -> Reading {
         at: Some(at.into()),
         ..Request::default()
     });
-    assert!(response.diagnostics.is_empty(), "{:?}", response.diagnostics);
+    assert!(
+        !response
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.severity == Severity::Error),
+        "{:?}",
+        response.diagnostics
+    );
     response.reading.expect("a reading")
 }
 

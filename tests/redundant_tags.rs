@@ -127,10 +127,15 @@ fn redundant_parameter_tag_preserves_anchor_and_reading() {
 fn documented_nested_call_example_has_local_help_and_fix() {
     let source = "mode() {\n    [=>] : mode(alt(t)_t_t),\n}\n";
     let (_, diagnostics) = compile(source);
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].notes, ["help: remove this `_t`"]);
+    let redundant_tag: Vec<_> = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.code == "redundant-tag")
+        .cloned()
+        .collect();
+    assert_eq!(redundant_tag.len(), 1);
+    assert_eq!(redundant_tag[0].notes, ["help: remove this `_t`"]);
     assert_eq!(
-        render_all(&diagnostics, &Source::new("mode.isn", source)),
+        render_all(&redundant_tag, &Source::new("mode.isn", source)),
         r#"warning: the second `_t` does nothing
  --> mode.isn:2:25
   |
@@ -139,13 +144,18 @@ fn documented_nested_call_example_has_local_help_and_fix() {
   |
   = help: remove this `_t`"#
     );
-    let fix = &diagnostics[0].fixes[0];
+    let fix = &redundant_tag[0].fixes[0];
     assert_eq!(&source[fix.span.start..fix.span.end], "_t");
     assert_eq!(fix.replacement, "");
 
     let mut fixed = source.to_string();
     fixed.replace_range(fix.span.start..fix.span.end, &fix.replacement);
-    assert!(compile(&fixed).1.is_empty());
+    assert!(
+        compile(&fixed)
+            .1
+            .iter()
+            .all(|diagnostic| diagnostic.code != "redundant-tag")
+    );
 }
 
 #[test]

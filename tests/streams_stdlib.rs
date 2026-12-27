@@ -1,4 +1,4 @@
-use isn::api::{Reading, Request, Value, respond};
+use isn::api::{Reading, Request, Severity, Value, respond};
 
 const LIBRARY: &str = include_str!("../stdlib/streams.isn");
 const SAMPLES: &str = "
@@ -20,7 +20,10 @@ fn read(extra: &str, query: &str, at: &str) -> (Reading, String) {
         ..Request::default()
     });
     assert!(
-        response.diagnostics.is_empty(),
+        !response
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.severity == Severity::Error),
         "{:?}",
         response.diagnostics
     );

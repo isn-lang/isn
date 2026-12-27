@@ -73,7 +73,10 @@ Bare `t` no longer means the reading coordinate. Where a description needs the p
 ### I.C. Check
 
 - [ ] Errors: parse failures, `2v` and `a/2v`, `xₜ: 1`, calling a number, self-calls moving away from their base, same-coordinate reads with nothing above, meaningless arithmetic, a value passed where a stream is read
-- [ ] Warnings: never-wins entries (per key); gaps after a stream starts and a missing terminal sink, for streams containing a span only (points-only lists exempt); likely typos of defined names; unlike units added. Likely-typo warnings are built and tested in `tests/likely_typos.rs`; the others remain.
+- [ ] Never-wins warnings (per key), and unlike-unit warnings.
+- [x] Gap and missing-sink warnings for exact constant endpoints and supported forms of one anchor plus constants; anchor arithmetic is conditional on finite, exact anchors because approximate arithmetic can collapse offsets or overflow. Cancellation retains finite and exact preconditions, and unsupported or potentially undefined arithmetic remains inconclusive. Points-only streams are exempt, literal `undefined` scopes count as declared coverage, and literal nested blocks are checked after parent clipping within supported endpoint classes. An unsupported literal `undefined` endpoint retains its dedicated warning instead of also receiving coverage info. Tested in `tests/coverage_warnings.rs`.
+- [ ] Conditional gap/sink cases for endpoints with different anchors or free names, and coverage through called stream results at each caller clip.
+- [x] Likely-typo warnings for defined names, tested in `tests/likely_typos.rs`.
 - [x] A literal `undefined` span endpoint warns without changing its reading; catchers and computed endpoints do not warn. Tested by `tests/undefined_endpoints.rs`
 - [x] Redundant-tag warning on every tag after the first, including tagged inputs; reports the tag's source span and does not change readings or anchor status. Tested by `redundant_tags` in `tests/redundant_tags.rs`
 - [ ] Hints, each offered only when its rewrite provably changes no reading: `[xₜ ⇒ xₜ + ∞ₜ]` for finite anchors, `[-∞ₜ ⇒ ∞ₜ]`, `[aₜ ⇒ aₜ]`, wrapper streams that are only constants, merging adjacent equal entries
@@ -81,9 +84,11 @@ Bare `t` no longer means the reading coordinate. Where a description needs the p
 - [ ] Direction errors only when no later entry covers part of the recursive scope: `s(a_t){[a_t+1_t=>]:s(a_t-1_t), [a_t+2_t]:1}` reports no error, reads 1 at a + 1 (through one self-call) and at a + 2, and ends as *unfinished* at a + 3
 - [x] Block merging after a plain value: `[=>]:{a:1}, [0_t=>]:0, [1_t=>]:{b:2}` reads `{b:2}` at 1, not `{a:1, b:2}`
 - [x] A chain through two streams with shifted anchors ends as *unfinished* under the step budget, not as an error. README III.D.4 tests both an endless chain and one with a reachable base.
-- [ ] Info: free inputs; *behind* and *ahead* labels on shifted calls
+- [ ] Info: free inputs; *behind* and *ahead* labels on shifted calls. Coverage-inconclusive and skipped-nesting notices are implemented.
 - [ ] Profiles that only reject or raise severity: `strict`, `requirements` (overlapping conflicting outputs are errors), `flight` (bounded look-back, every free name bound)
-- [ ] Exact checks by line sweep for constant and same-anchor endpoints; conditions on inputs otherwise
+- [x] Exact interval checks for constant and same-anchor endpoints on checked stream bodies and literal-block keys within supported endpoint classes; no arbitrary interval-count cap. Tested in `tests/coverage_warnings.rs`.
+- [x] Avoid nested-incompleteness notices when expression shapes are provably scalar, including recursive stream-call chains; retain them for mixed blocks and potentially block-valued inputs or calls.
+- [ ] Conditional coverage findings for other endpoint orders, as specified in README VIII.J and IV.
 - [ ] Quick fixes for every diagnostic that has one
 - [ ] Output in the format of README VII.G, and as JSON
 
