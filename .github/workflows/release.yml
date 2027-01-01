@@ -1,0 +1,147 @@
+name: Release
+
+# Builds `isn` for each supported platform when a version tag such as `v0.1.0` is pushed, and
+# attaches the archives and their SHA-256 checksums to a GitHub Release for that tag. Running the
+# workflow by hand builds and uploads the archives as workflow artifacts only, without a release.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            archive: zip
+            native: true
+          - target: x86_64-apple-darwin
+            os: macos-latest
+            archive: tar.gz
+            # Cross-compiled on an Apple silicon runner; checked by architecture, not run.
+            native: false
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            archive: tar.gz
+            native: true
+          - target: x86_64-unknown-linux-gnu
+            # The oldest supported image, so the binary needs only an older glibc.
+            os: ubuntu-22.04
+            archive: tar.gz
+            native: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install stable Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target ${{ matrix.target }} --no-self-update
+          rustup default stable
+      - name: Read the package version
+        id: version
+        run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)" >> "$GITHUB_OUTPUT"
+      - name: Check the tag against the package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match Cargo.toml version $version"
+            exit 1
+          fi
+      - name: Test
+        if: matrix.native
+        run: cargo test --locked --release --target ${{ matrix.target }}
+      - name: Build
+        run: cargo build --locked --release --target ${{ matrix.target }} --bin isn
+      - name: Check the built binary
+        run: |
+          exe=target/${{ matrix.target }}/release/isn
+          if [ "${{ runner.os }}" = "Windows" ]; then exe="$exe.exe"; fi
+          if [ "${{ matrix.native }}" = "true" ]; then
+            version=$("$exe" --version | tr -d '\r')
+            expected="isn ${{ steps.version.outputs.version }}+$(git rev-parse HEAD)"
+            echo "$version"
+            if [ "$version" != "$expected" ]; then
+              echo "::error::Expected '$expected', got '$version'"
+              exit 1
+            fi
+          else
+            lipo -archs "$exe" | grep -qx x86_64
+          fi
+      - name: Package
+        id: package
+        run: |
+          name="isn-${GITHUB_REF_NAME//\//-}-${{ matrix.target }}"
+          mkdir -p "dist/$name"
+          cp LICENSE README.md "dist/$name/"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp "target/${{ matrix.target }}/release/isn.exe" "dist/$name/"
+          else
+            cp "target/${{ matrix.target }}/release/isn" "dist/$name/"
+          fi
+          cd dist
+          archive="$name.${{ matrix.archive }}"
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            7z a -tzip "$archive" "$name" > /dev/null
+          else
+            tar -czf "$archive" "$name"
+          fi
+          if command -v sha256sum > /dev/null; then
+            sha256sum "$archive" > "$archive.sha256"
+          else
+            shasum -a 256 "$archive" > "$archive.sha256"
+          fi
+          cat "$archive.sha256"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: isn-${{ matrix.target }}
+          path: |
+            dist/${{ steps.package.outputs.archive }}
+            dist/${{ steps.package.outputs.archive }}.sha256
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: isn-*
+          path: dist
+          merge-multiple: true
+      - name: Verify checksums and write SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum --check --strict *.sha256
+          sha256sum *.zip *.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: dist
+        run: |
+          prerelease=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "isn $GITHUB_REF_NAME" --generate-notes "${prerelease[@]}" \
+            ./*.zip ./*.tar.gz ./*.sha256 SHA256SUMS
