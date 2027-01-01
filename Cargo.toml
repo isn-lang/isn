@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Reference implementation of ISN (Interval-Scoped Notation)"
 license = "MIT"
-repository = "https://github.com/umayl/isn"
+repository = "https://github.com/isn-lang/isn"
 readme = "README.md"
 
 [lib]

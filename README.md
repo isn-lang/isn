@@ -13,7 +13,7 @@ Perhaps the divergence is a consequence of the notations themselves. If both fie
 
 What follows is that notation: **ISN** (Interval-Scoped Notation), a declarative notation for hybrid continuous-discrete streams, and a strict language derived from it.
 
-`isn check` reports errors, likely-typo, redundant-tag, literal undefined-endpoint, and proven gap/missing-sink diagnostics; some unsupported endpoint orders are marked inconclusive. `isn read` prints readings and available source provenance, and `isn json` returns [readings](#g-reading) with their provenance ([XI.A](#xia-the-toolchain)). Programs below may carry *Tested by* links to [tests/readme.rs](tests/readme.rs). Most other warnings, hints, info and the queries of [VII.F](#viif-queries) are specified but not built, and the [roadmap](ROADMAP.md) separates what is specified from what is implemented and tested. Two companion projects build on it: **VISN**, views written in ISN's own syntax, whose vocabulary and scene format are built in [umayl/visn](https://github.com/umayl/visn); and a **workbench** for editing, scrubbing and inspecting both, now a prototype in development ([XI](#xi-ecosystem-and-roadmap)).
+`isn check` reports errors, likely-typo, redundant-tag, literal undefined-endpoint, and proven gap/missing-sink diagnostics; some unsupported endpoint orders are marked inconclusive. `isn read` prints readings and available source provenance, and `isn json` returns [readings](#g-reading) with their provenance ([XI.A](#xia-the-toolchain)). Programs below may carry *Tested by* links to [tests/readme.rs](tests/readme.rs). Most other warnings, hints, info and the queries of [VII.F](#viif-queries) are specified but not built, and the [roadmap](ROADMAP.md) separates what is specified from what is implemented and tested. Two companion projects build on it: **VISN**, views written in ISN's own syntax, whose vocabulary and scene format are built in [isn-lang/visn](https://github.com/isn-lang/visn); and a **workbench** for editing, scrubbing and inspecting both, now a prototype in development ([XI](#xi-ecosystem-and-roadmap)).
 
 ## Contents
 
@@ -1827,19 +1827,19 @@ ISN is the base of four repositories and a site. Each depends only on the ones b
 
 ```mermaid
 flowchart LR
-    isn["umayl/isn<br/>specification and reader"] --> visn["umayl/visn<br/>views"]
-    isn --> wb["umayl/isn-workbench<br/>editor and inspector"]
+    isn["isn-lang/isn<br/>specification and reader"] --> visn["isn-lang/visn<br/>views"]
+    isn --> wb["isn-lang/isn-workbench<br/>editor and inspector"]
     visn --> wb
-    isn --> vs["umayl/vscode-isn<br/>editor support"]
+    isn --> vs["isn-lang/vscode-isn<br/>editor support"]
 ```
 
 | Project | Holds | Builds on | State |
 | --- | --- | --- | --- |
-| `umayl/isn`, this one | the specification, [grammar](isn.ebnf), reference implementation in Rust, and proofs | nothing | **built:** parser, desugarer, reader, `isn check`, `isn read`, `isn json`, `isn lsp`, likely-typo, redundant-tag, literal undefined-endpoint, and exact supported gap/missing-sink diagnostics<br>**partial:** inconclusive info for unsupported endpoint order; nested checks descend through literal blocks only within supported endpoint classes, not through called stream results<br>**planned:** conditional gap/sink cases, never-wins warnings, hints and other info; the queries of [VII.F](#viif-queries) |
-| `umayl/visn` | views written in ISN's own syntax | `isn` | **built:** the vocabulary of keys and marks, `visn scene`, the scene format, and the Lanes and Orbit views, tested on examples in its documentation<br>**planned:** edits on the drawing that flow back to the text and drags that write back through known inverses |
-| `umayl/isn-workbench` | an editor and inspector: Flutter over the Rust core | `isn`, `visn` | in progress; currently pinned to an earlier core |
-| `umayl/vscode-isn` | the Visual Studio Code extension and language-server client | `isn` | **built:** highlighting and LSP client, tested with diagnostics, hover, navigation and semantic tokens where the server supports them<br>**outstanding:** quick fixes require server support; simulated Unicode display of ASCII source with source offsets kept remains unresolved |
-| isn-lang.org | the site in `umayl/isn-website`, with VISN at `isn-lang.org/visn` and the workbench web build planned at `isn-lang.org/workbench` | `isn` | live; development continues |
+| `isn-lang/isn`, this one | the specification, [grammar](isn.ebnf), reference implementation in Rust, and proofs | nothing | **built:** parser, desugarer, reader, `isn check`, `isn read`, `isn json`, `isn lsp`, likely-typo, redundant-tag, literal undefined-endpoint, and exact supported gap/missing-sink diagnostics<br>**partial:** inconclusive info for unsupported endpoint order; nested checks descend through literal blocks only within supported endpoint classes, not through called stream results<br>**planned:** conditional gap/sink cases, never-wins warnings, hints and other info; the queries of [VII.F](#viif-queries) |
+| `isn-lang/visn` | views written in ISN's own syntax | `isn` | **built:** the vocabulary of keys and marks, `visn scene`, the scene format, and the Lanes and Orbit views, tested on examples in its documentation<br>**planned:** edits on the drawing that flow back to the text and drags that write back through known inverses |
+| `isn-lang/isn-workbench` | an editor and inspector: Flutter over the Rust core | `isn`, `visn` | in progress; currently pinned to an earlier core |
+| `isn-lang/vscode-isn` | the Visual Studio Code extension and language-server client | `isn` | **built:** highlighting and LSP client, tested with diagnostics, hover, navigation and semantic tokens where the server supports them<br>**outstanding:** quick fixes require server support; simulated Unicode display of ASCII source with source offsets kept remains unresolved |
+| isn-lang.org | the site in `isn-lang/isn-website`, with VISN at `isn-lang.org/visn` and the workbench web build planned at `isn-lang.org/workbench` | `isn` | live; development continues |
 
 The [roadmap](ROADMAP.md) lists every task, the test that closes it and what is done. An item is checked only when it is implemented and a test reproduces it.
 
@@ -1923,11 +1923,11 @@ ball_view(xₜ, position) {
 
 The dot turns red for the one instant of impact. Per-key precedence keeps its position and its shape: the point overrides `fill` and nothing else. The caller passes the position explicitly. `mint` and `red` are ordinary bindings, because VISN knows no colour names: a fill is a block `{ r, g, b }` in sRGB, each channel from 0 to 1. The keys are `mark` (`dot`, `line` or `text`), `x`, `y`, `z`, `x2`, `y2`, `z2`, `size`, `fill` and `text`. A view is read, traced and checked by the same rules as any stream, so a mark that never appears is a declaration that never wins.
 
-`visn scene`, in [umayl/visn](https://github.com/umayl/visn), reads a view at a coordinate and writes a scene: the marks, each key's number, colour or text, and the line that won it. A renderer draws the scene without knowing ISN. A key the view leaves out is recorded as absent and never invented. [docs/scene.md](https://github.com/umayl/visn/blob/main/docs/scene.md) specifies the format, and its tests send every example in it again.
+`visn scene`, in [isn-lang/visn](https://github.com/isn-lang/visn), reads a view at a coordinate and writes a scene: the marks, each key's number, colour or text, and the line that won it. A renderer draws the scene without knowing ISN. A key the view leaves out is recorded as absent and never invented. [docs/scene.md](https://github.com/isn-lang/visn/blob/main/docs/scene.md) specifies the format, and its tests send every example in it again.
 
 ### XI.C. The workbench
 
-A workbench prototype is in development in [umayl/isn-workbench](https://github.com/umayl/isn-workbench), currently against an earlier core. Its aim is to make the queries in [VII.F](#viif-queries) things to touch: a minimal, dark surface on which you scrub along the axis and watch readings change. The intended inspector links a value to its winning line and the trail behind that line; dragging a drawn mark will edit the text that placed it. Choices are intended to stay in a trail that can be walked back. The workbench adds no meaning: everything it shows is a query over the same winners.
+A workbench prototype is in development in [isn-lang/isn-workbench](https://github.com/isn-lang/isn-workbench), currently against an earlier core. Its aim is to make the queries in [VII.F](#viif-queries) things to touch: a minimal, dark surface on which you scrub along the axis and watch readings change. The intended inspector links a value to its winning line and the trail behind that line; dragging a drawn mark will edit the text that placed it. Choices are intended to stay in a trail that can be walked back. The workbench adds no meaning: everything it shows is a query over the same winners.
 
 The intended panels are:
 
@@ -1941,7 +1941,7 @@ The intended panels are:
 
 ### XI.D. Editor support
 
-Editor support lives in `umayl/vscode-isn`. Its TextMate grammar is built: it highlights both spellings, and its tests run it over every program in this document. The isn-lang.org highlighter uses a version copied from that grammar; GitHub can use it once `.isn` files are common enough. A grammar sees only tokens, so it cannot tell a free name from an input where they are used, or report an error. Semantic tokens, hover and definition are also available through the core's JSON boundary, and `isn lsp` translates the Language Server Protocol to that boundary. Dynamic hover requires an explicitly selected coordinate; see [setup](docs/lsp.md). The language server does not implement a second idea of the language.
+Editor support lives in `isn-lang/vscode-isn`. Its TextMate grammar is built: it highlights both spellings, and its tests run it over every program in this document. The isn-lang.org highlighter uses a version copied from that grammar; GitHub can use it once `.isn` files are common enough. A grammar sees only tokens, so it cannot tell a free name from an input where they are used, or report an error. Semantic tokens, hover and definition are also available through the core's JSON boundary, and `isn lsp` translates the Language Server Protocol to that boundary. Dynamic hover requires an explicitly selected coordinate; see [setup](docs/lsp.md). The language server does not implement a second idea of the language.
 
 ### XI.E. Benchmarks
 
@@ -1999,7 +1999,7 @@ Each term links here from its first use in the text. The last column is where th
 
 ## Chronology
 
-**02 September 2026.** The first draft ([e9ca1e9](https://github.com/umayl/isn/commit/e9ca1e9), committed the next day, with fixes in [691b22c](https://github.com/umayl/isn/commit/691b22c) and [682c2d3](https://github.com/umayl/isn/commit/682c2d3)). It introduced:
+**02 September 2026.** The first draft ([e9ca1e9](https://github.com/isn-lang/isn/commit/e9ca1e9), committed the next day, with fixes in [691b22c](https://github.com/isn-lang/isn/commit/691b22c) and [682c2d3](https://github.com/isn-lang/isn/commit/682c2d3)). It introduced:
 
 - the *t* axis;
 - braces as containers;
@@ -2012,9 +2012,9 @@ Each term links here from its first use in the text. The last column is where th
 
 It closed by asking for three things: a formal grammar, numerical rules for feedback, and testing of cognitive load.
 
-**05 October 2026.** Streams as axes ([4f6a722](https://github.com/umayl/isn/commit/4f6a722)). Tagging a stream's output, `stream(xₜ)ₜ`, lets one stream be read at another's value, so a stream's scopes can describe a region. The feedback limitation was reworded toward numerical rules and solvers in the compiler's back end.
+**05 October 2026.** Streams as axes ([4f6a722](https://github.com/isn-lang/isn/commit/4f6a722)). Tagging a stream's output, `stream(xₜ)ₜ`, lets one stream be read at another's value, so a stream's scopes can describe a region. The feedback limitation was reworded toward numerical rules and solvers in the compiler's back end.
 
-**24 December 2026.** The restructure ([26f3591](https://github.com/umayl/isn/commit/26f3591)).
+**24 December 2026.** The restructure ([26f3591](https://github.com/isn-lang/isn/commit/26f3591)).
 
 - The impact in the ball example moved last: in the draft it never won ([I](#i-a-first-stream)).
 - Precedence is settled per key, and a same-coordinate read sees only the entries above it ([II.C](#iic-later-wins-per-key)).
@@ -2028,7 +2028,7 @@ It closed by asking for three things: a formal grammar, numerical rules for feed
 
 Of the first draft's three requests, the grammar and the feedback rules now exist on paper. Cognitive load is still untested.
 
-**24–25 December 2026.** The reference implementation. The lexer, parser, desugarer and reader came first ([5c6150b](https://github.com/umayl/isn/commit/5c6150b)), then `isn check` and the JSON boundary `isn json` ([4fb1854](https://github.com/umayl/isn/commit/4fb1854), [XI.A](#xia-the-toolchain)). The grammar now exists as a parser too. A program in this document that a test reads links to that test, and the status of warnings, hints, info and queries is distinguished from what remains planned.
+**24–25 December 2026.** The reference implementation. The lexer, parser, desugarer and reader came first ([5c6150b](https://github.com/isn-lang/isn/commit/5c6150b)), then `isn check` and the JSON boundary `isn json` ([4fb1854](https://github.com/isn-lang/isn/commit/4fb1854), [XI.A](#xia-the-toolchain)). The grammar now exists as a parser too. A program in this document that a test reads links to that test, and the status of warnings, hints, info and queries is distinguished from what remains planned.
 
 <sub>[← Glossary](#glossary) · [↑ contents](#contents) · [Conclusion →](#conclusion)</sub>
 
