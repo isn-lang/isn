@@ -8,11 +8,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
-    let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    let manifest =
+        PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let package = std::env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=ISN_GIT_COMMIT");
-    let commit = from_env().or_else(|| from_vcs_info(&manifest)).or_else(|| from_git(&manifest));
+    let commit = from_env()
+        .or_else(|| from_vcs_info(&manifest))
+        .or_else(|| from_git(&manifest));
     let version = match commit {
         Some(commit) => format!("{package}+{commit}"),
         None => package,
@@ -21,11 +24,17 @@ fn main() {
 }
 
 fn is_commit(text: &str) -> bool {
-    text.len() == 40 && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    text.len() == 40
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 fn from_env() -> Option<String> {
-    let commit = std::env::var("ISN_GIT_COMMIT").ok()?.trim().to_ascii_lowercase();
+    let commit = std::env::var("ISN_GIT_COMMIT")
+        .ok()?
+        .trim()
+        .to_ascii_lowercase();
     is_commit(&commit).then_some(commit)
 }
 
@@ -45,7 +54,11 @@ fn from_vcs_info(manifest: &Path) -> Option<String> {
 }
 
 fn git(manifest: &Path, args: &[&str]) -> Option<String> {
-    let output = Command::new("git").args(args).current_dir(manifest).output().ok()?;
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(manifest)
+        .output()
+        .ok()?;
     if !output.status.success() {
         return None;
     }

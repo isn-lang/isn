@@ -432,15 +432,14 @@ fn endpoint_names(prog: &Program, stream: &Stream, expr: &Expr) -> HashSet<Strin
         .collect();
     let mut names = HashSet::new();
     expr.walk(&mut |node| {
-        if let ExprKind::Name(name) = &node.kind {
-            if inputs.contains(name.as_str())
+        if let ExprKind::Name(name) = &node.kind
+            && (inputs.contains(name.as_str())
                 || matches!(
                     prog.resolve_name(name, false),
                     NameResolution::Free | NameResolution::Stream(_)
-                )
-            {
-                names.insert(name.clone());
-            }
+                ))
+        {
+            names.insert(name.clone());
         }
     });
     names
@@ -454,12 +453,11 @@ fn endpoint_uses_stream(prog: &Program, stream: &Stream, expr: &Expr) -> bool {
         .collect();
     let mut uses_stream = false;
     expr.walk(&mut |node| {
-        if let ExprKind::Name(name) = &node.kind {
-            if !inputs.contains(name.as_str())
-                && matches!(prog.resolve_name(name, false), NameResolution::Stream(_))
-            {
-                uses_stream = true;
-            }
+        if let ExprKind::Name(name) = &node.kind
+            && !inputs.contains(name.as_str())
+            && matches!(prog.resolve_name(name, false), NameResolution::Stream(_))
+        {
+            uses_stream = true;
         }
     });
     uses_stream
@@ -721,7 +719,7 @@ fn warn_for_intervals(
         };
         if interval.lo.cmp(&current.hi) == Ordering::Greater {
             let left = current.clone();
-            emit_gap(
+            out.push(gap(
                 prog,
                 label,
                 &left,
@@ -729,8 +727,7 @@ fn warn_for_intervals(
                 anchor,
                 finite_preconditions,
                 exact_preconditions,
-                out,
-            );
+            ));
             merged.push(interval.clone());
         } else if interval.hi.cmp(&current.hi) == Ordering::Greater
             || (interval.hi.cmp(&current.hi) == Ordering::Equal && interval.order > current.order)
@@ -759,7 +756,7 @@ fn warn_for_intervals(
     }
 }
 
-fn emit_gap(
+fn gap(
     prog: &Program,
     label: &str,
     left: &Bounds,
@@ -767,8 +764,7 @@ fn emit_gap(
     anchor: Option<&str>,
     finite_preconditions: &BTreeSet<String>,
     exact_preconditions: &BTreeSet<String>,
-    out: &mut Vec<Diagnostic>,
-) {
+) -> Diagnostic {
     let from = left.hi.display();
     let to = right.lo.display();
     let left_text = prog.text(left.hi_span);
@@ -788,7 +784,7 @@ fn emit_gap(
     if let Some(note) = precondition_note(anchor, finite_preconditions, exact_preconditions) {
         diagnostic = diagnostic.note(note);
     }
-    out.push(diagnostic);
+    diagnostic
 }
 
 fn precondition_note(
