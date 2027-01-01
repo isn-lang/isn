@@ -234,7 +234,7 @@ impl Server {
                     capabilities["semanticTokensProvider"] = json!({"legend":{"tokenTypes":TOKEN_TYPES,"tokenModifiers":TOKEN_MODIFIERS},"full":true});
                 }
                 Ok(json!({"capabilities":capabilities,
-                    "serverInfo":{"name":"isn","version":env!("CARGO_PKG_VERSION")}}))
+                    "serverInfo":{"name":"isn","version":isn::VERSION}}))
             }
             "initialize" => Err((-32600, "Invalid initialize request")),
             "shutdown" if id.is_some() => {

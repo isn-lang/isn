@@ -178,6 +178,10 @@ fn lifecycle_and_errors_are_framed_and_recoverable() {
         messages[2]["result"]["capabilities"]["positionEncoding"],
         "utf-16"
     );
+    assert_eq!(
+        messages[2]["result"]["serverInfo"],
+        json!({"name":"isn","version":isn::VERSION})
+    );
     assert_eq!(messages[3]["error"]["code"], -32601);
     assert_eq!(messages[4]["result"], Value::Null);
     assert_eq!(messages[5]["error"]["code"], -32600);

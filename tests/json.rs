@@ -405,7 +405,27 @@ fn help_and_version_answer_on_stdout() {
     }
     let out = isn(&["--version"], b"");
     assert_eq!(out.status.code(), Some(0));
-    assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), format!("isn {}", env!("CARGO_PKG_VERSION")));
+    assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), format!("isn {}", isn::VERSION));
+}
+
+#[test]
+fn version_names_the_commit_of_a_git_checkout() {
+    let head = std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .ok()
+        .filter(|out| out.status.success());
+    let expected = match head {
+        Some(out) if std::env::var_os("ISN_GIT_COMMIT").is_none() => format!(
+            "{}+{}",
+            env!("CARGO_PKG_VERSION"),
+            String::from_utf8(out.stdout).unwrap().trim()
+        ),
+        // Without git, or with an explicit commit, the build script has nothing to compare against.
+        _ => return,
+    };
+    assert_eq!(isn::VERSION, expected);
 }
 
 #[test]

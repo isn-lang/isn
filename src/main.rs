@@ -30,7 +30,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         ["--version" | "-V"] => {
-            println!("isn {}", env!("CARGO_PKG_VERSION"));
+            println!("isn {}", isn::VERSION);
             ExitCode::SUCCESS
         }
         [] | ["check"] => usage(),

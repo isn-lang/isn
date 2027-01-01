@@ -1862,7 +1862,7 @@ usage: isn check FILE
 | `isn read FILE EXPR --at T [--budget N] [--bind NAME=VALUE]` | reads `EXPR` at `T` and prints the reading with source or binding provenance where available; `--bind` supplies free names and cannot replace definitions; `--budget` sets a nonnegative step limit independently for evaluating `T` and reading `EXPR` | 0 with a non-error reading, including unfinished; 1 with an error diagnostic or an error anywhere in the reading, including a case or block field; 2 for an invalid command or unreadable file |
 | `isn json < REQUEST` | answers one JSON request on standard input with one JSON response on standard output | 0 whenever it answers, even with errors; 2 if the request cannot be read |
 | `isn lsp` | serves editor requests over standard input and output ([setup](docs/lsp.md)) | 0 after shutdown and exit; 1 on an unclean exit or transport error |
-| `isn --help`, `isn --version` | prints the usage above, or the version | 0 |
+| `isn --help`, `isn --version` | prints the usage above, or the version with the git commit it was built from, such as `isn 0.1.0+5d0202a…` (40 hex digits); a build without git metadata, such as from a source archive, prints the package version alone | 0 |
 
 An error inside one branch of `cases`, or one keyed field of a block, still makes the read fail with status 1. *Unfinished* is different: it is a reading outcome, not an error, so it has status 0.
 
