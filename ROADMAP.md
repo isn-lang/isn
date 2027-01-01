@@ -7,10 +7,10 @@ ISN is specified in the [README](README.md), and its grammar in [isn.ebnf](isn.e
 
 | Repository | Holds | Builds on |
 | --- | --- | --- |
-| `umayl/isn` | the specification, the grammar, the reference implementation (a Rust library and command-line tool) and the proofs | nothing |
-| `umayl/visn` | VISN, a visual vocabulary written in ISN's own syntax, and the code that turns a description into a scene | `isn` |
-| `umayl/isn-workbench` | the workbench, a Flutter application for desktop and the web over the Rust cores | `isn`, `visn` |
-| `umayl/vscode-isn` | the Visual Studio Code extension: grammar and language-server client | `isn` |
+| `isn-lang/isn` | the specification, the grammar, the reference implementation (a Rust library and command-line tool) and the proofs | nothing |
+| `isn-lang/visn` | VISN, a visual vocabulary written in ISN's own syntax, and the code that turns a description into a scene | `isn` |
+| `isn-lang/isn-workbench` | the workbench, a Flutter application for desktop and the web over the Rust cores | `isn`, `visn` |
+| `isn-lang/vscode-isn` | the Visual Studio Code extension: grammar and language-server client | `isn` |
 
 An item is checked only when it is implemented **and** a test reproduces the behaviour the specification describes.
 
@@ -169,7 +169,7 @@ Design-time harness notes, recorded so they can be checked, not claimed. A bit-p
 
 ## III. VISN
 
-In `umayl/visn`. The tests named below are in its `tests/visn.rs` and `tests/scene.rs`.
+In `isn-lang/visn`. The tests named below are in its `tests/visn.rs` and `tests/scene.rs`.
 
 - [x] Keys `mark` (`dot`, `line`, `text`), `x`, `y`, `z`, `x2`, `y2`, `z2`, `size`, `fill`, `text`. Tested by `every_mark_and_its_keys`
 - [x] Views as ordinary ISN streams that read the model by calls; an uncovered span draws nothing. Tested by `the_readme_view_is_one_dot_that_turns_red_at_impact` and `a_span_no_scope_covers_draws_nothing`
@@ -177,14 +177,14 @@ In `umayl/visn`. The tests named below are in its `tests/visn.rs` and `tests/sce
 - Value-position arrows are rejected by VISN's pinned ISN core (`5cd2337`), tested by `arrows_in_values_are_core_errors`. Animated properties can instead use explicit inputs, tested by `an_explicit_input_animates_a_key`.
 - [x] Diagnostics for unknown keys, marks and colours. Tested by `an_unknown_key_suggests_the_key_one_edit_away`, `an_unknown_mark_is_named_and_not_drawn`, `each_bad_fill_has_its_own_code_and_is_not_drawn` and `a_bad_fill_says_how_to_bind_or_fix_it`
 - [ ] Edits on the drawing flow back to the text that placed it
-- [x] A scene format the workbench can draw without knowing ISN: [docs/scene.md](https://github.com/umayl/visn/blob/main/docs/scene.md), with the unused-dimension rule and the `position-missing` warning. Tested by `every_scene_in_docs_scene_is_the_real_one`, `every_scene_in_the_readme_is_the_real_one`, `a_scene_uses_the_dimensions_its_marks_write` and `a_mark_without_a_position_the_scene_uses_is_warned_of_and_drawn`
+- [x] A scene format the workbench can draw without knowing ISN: [docs/scene.md](https://github.com/isn-lang/visn/blob/main/docs/scene.md), with the unused-dimension rule and the `position-missing` warning. Tested by `every_scene_in_docs_scene_is_the_real_one`, `every_scene_in_the_readme_is_the_real_one`, `a_scene_uses_the_dimensions_its_marks_write` and `a_mark_without_a_position_the_scene_uses_is_warned_of_and_drawn`
 - [ ] Built-in views written in VISN, starting with Lanes (each stream on its own row along the axis) and Orbit (the axis bent into a circle); every other view starts as a copy of one of them. Lanes and Orbit are built; the copy workflow remains.
 - [ ] Views built from coordinate transforms with known inverses, so dragging a mark through any such view writes back exactly (Orbit inverts by s = hypot(x, y) − r). A drag edits only a literal or binding it identifies uniquely, through a single inverse branch; otherwise it asks which to change or is refused with the reason. Orbit handles a negative radius, more than one turn and a zero turn
 - [ ] Six pictures from other fields, each built from Lanes without new syntax: a piano roll, a Gantt chart, a timing diagram, animation keyframes, a budget and a route profile. One that needs new syntax refutes "VISN adds a vocabulary, not syntax"
 
 ## IV. Workbench
 
-- [x] Rust cores exposed to Flutter through a native library on desktop and WebAssembly on the web. The [bridge tests](https://github.com/umayl/isn-workbench/blob/a8d61c519a9b9caff1d429917f34bf893d94c9d8/packages/isn_core/test/docs_json_test.dart) exercise ISN and VISN; [CI](https://github.com/umayl/isn-workbench/actions/runs/52017387514) runs them on Windows, macOS, Linux and the web
+- [x] Rust cores exposed to Flutter through a native library on desktop and WebAssembly on the web. The [bridge tests](https://github.com/isn-lang/isn-workbench/blob/a8d61c519a9b9caff1d429917f34bf893d94c9d8/packages/isn_core/test/docs_json_test.dart) exercise ISN and VISN; [CI](https://github.com/isn-lang/isn-workbench/actions/runs/52017387514) runs them on Windows, macOS, Linux and the web
 - [ ] Editor showing ASCII source with Unicode display, keeping source offsets, with diagnostics and quick fixes
 - [ ] Axis timeline: scopes as bars, gaps hatched, a scrubber for *t*
 - [ ] Inspector: the winning declaration for every key, linked to its source, and the upflow tree behind it. It tells apart a model with no value, a view that fails, a mark that is drawn but invisible, and a stale drawing
@@ -199,7 +199,7 @@ In `umayl/visn`. The tests named below are in its `tests/visn.rs` and `tests/sce
 - [ ] Views read off the interface thread. New input discards superseded answers so they cannot overwrite a newer view
 - [ ] New input cancels a read already in progress, so it does not delay the next read
 - [ ] Community views: any public GitHub repository with the topic `visn-view` and an open licence. A view is named by owner, repository and path, so there is no central namespace to moderate; GitHub's terms and reporting handle abuse
-- [ ] An index of those repositories, rebuilt on a schedule in `umayl/isn-website` and served from `isn-lang.org`, recording each view's commit, licence, stars, author avatar and `isn check` result. The library sheet reads only the index, never the GitHub API; a pasted link resolves its commit directly
+- [ ] An index of those repositories, rebuilt on a schedule in `isn-lang/isn-website` and served from `isn-lang.org`, recording each view's commit, licence, stars, author avatar and `isn check` result. The library sheet reads only the index, never the GitHub API; a pasted link resolves its commit directly
 - [ ] Installing a view pins its commit and keeps a copy, so a deleted or rewritten repository breaks nothing; an update is previewed with your own program and applies only when accepted. Changes to an installed view stay local, and a copy keeps its parent's commit and licence
 - [ ] Publishing from the workbench: GitHub sign-in by device flow creates the repository with the topic and a licence, without touching git. A view counts as published only once GitHub confirms the commit
 - [ ] Authors' GitHub avatars and handles in the view library, on the site's library page and in a view's source header; the trail names authors by handle only
@@ -209,14 +209,14 @@ In `umayl/visn`. The tests named below are in its `tests/visn.rs` and `tests/sce
 
 ## V. Editor support
 
-In `umayl/vscode-isn`. The grammar came first. The core's JSON boundary now provides semantic tokens, hover and definition, and `isn lsp` adapts them for editors. The workbench still needs to consume the shared operations. The goal is for every squiggle and hover to come from the Rust core, so an editor shows exactly what the workbench shows and never runs a second idea of the language.
+In `isn-lang/vscode-isn`. The grammar came first. The core's JSON boundary now provides semantic tokens, hover and definition, and `isn lsp` adapts them for editors. The workbench still needs to consume the shared operations. The goal is for every squiggle and hover to come from the Rust core, so an editor shows exactly what the workbench shows and never runs a second idea of the language.
 
 - [x] `isn.tmLanguage.json`: a TextMate grammar for `.isn` (scopes, the arrow, tags, numbers, keywords, comments, both spellings), shared by the extension, the highlighter on `isn-lang.org` and, later, GitHub. Tested by 177 scope assertions and by highlighting every program in the README
 - [x] README code fences marked `isn` instead of `text`, so they highlight as soon as a highlighter knows the language
 - [ ] Semantic tokens in `isn::api::respond`, shared by `isn json`, the workbench's editor and the language server: streams, anchors, value inputs, free names, block keys, `undefined` and shadowed natives told apart where they are used, which a TextMate grammar cannot do, and entries that never win dimmed. The core and LSP adapter implement this; workbench integration remains.
 - [ ] Hover and navigation in the same function: the reading at a coordinate, the line that won it, and go-to on the winning declaration. The core and LSP adapter implement these operations; workbench integration remains.
 - [ ] `isn lsp`: translates the Language Server Protocol to `api::respond`, so VS Code, Neovim, Zed and Helix show what `isn check` prints. The adapter exists and has protocol tests; integration across these editors remains to be verified.
-- [ ] Extension: [highlighting and a language-server client](https://github.com/umayl/vscode-isn) are implemented and tested, including diagnostics, hover, navigation and semantic tokens where the server supports them. Quick fixes require server support. Unicode display of ASCII source with source offsets kept remains unresolved; the extension does not simulate it with decorations.
+- [ ] Extension: [highlighting and a language-server client](https://github.com/isn-lang/vscode-isn) are implemented and tested, including diagnostics, hover, navigation and semantic tokens where the server supports them. Quick fixes require server support. Unicode display of ASCII source with source offsets kept remains unresolved; the extension does not simulate it with decorations.
 - [ ] GitHub highlighting through Linguist, once `.isn` files meet its usage threshold: about 2,000 files indexed in the past year, spread across many repositories, not counting the author's own
 
 ## VI. Proofs
