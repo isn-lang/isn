@@ -954,45 +954,90 @@ fn redundant_tag(tag: Span, out: &mut Vec<Diagnostic>) {
 pub fn likely_typos(prog: &Program) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
+    let mut near = NearStreams::new(prog);
     for stream in &prog.streams {
         let inputs: HashSet<&str> = stream.params.iter().map(|p| p.name.as_str()).collect();
+        let mut cx = TypoCx {
+            prog,
+            inputs: &inputs,
+            near: &mut near,
+            seen: &mut seen,
+            out: &mut out,
+        };
         for entry in &stream.entries {
             match &entry.scope {
                 CScope::Range { lo, hi, .. } => {
-                    visit_expr(lo, prog, &inputs, &mut seen, &mut out);
-                    visit_expr(hi, prog, &inputs, &mut seen, &mut out);
+                    visit_expr(lo, &mut cx);
+                    visit_expr(hi, &mut cx);
                 }
                 CScope::Catcher { .. } => {}
             }
-            visit_expr(&entry.value, prog, &inputs, &mut seen, &mut out);
+            visit_expr(&entry.value, &mut cx);
         }
     }
     out.sort_by_key(|d| d.location().map_or(usize::MAX, |span| span.start));
     out
 }
 
-fn visit_expr(
-    expr: &Expr,
-    prog: &Program,
-    inputs: &HashSet<&str>,
-    seen: &mut HashSet<(Span, String)>,
-    out: &mut Vec<Diagnostic>,
-) {
+/// Reachable stream names one edit away from a name. Stream resolution does not depend on the
+/// enclosing stream, so each distinct free name scans the program's streams once.
+struct NearStreams<'p> {
+    streams: Vec<&'p str>,
+    cache: BTreeMap<String, Vec<&'p str>>,
+}
+
+impl<'p> NearStreams<'p> {
+    fn new(prog: &'p Program) -> Self {
+        let streams = prog
+            .index
+            .keys()
+            .map(String::as_str)
+            .filter(|name| matches!(prog.resolve_name(name, false), NameResolution::Stream(_)))
+            .collect();
+        Self {
+            streams,
+            cache: BTreeMap::new(),
+        }
+    }
+
+    fn of(&mut self, name: &str) -> &[&'p str] {
+        if !self.cache.contains_key(name) {
+            let near = self
+                .streams
+                .iter()
+                .copied()
+                .filter(|candidate| one_edit_apart(name, candidate))
+                .collect();
+            self.cache.insert(name.to_string(), near);
+        }
+        &self.cache[name]
+    }
+}
+
+struct TypoCx<'a, 'p> {
+    prog: &'p Program,
+    inputs: &'a HashSet<&'a str>,
+    near: &'a mut NearStreams<'p>,
+    seen: &'a mut HashSet<(Span, String)>,
+    out: &'a mut Vec<Diagnostic>,
+}
+
+fn visit_expr(expr: &Expr, cx: &mut TypoCx) {
     expr.walk(&mut |node| {
         if let ExprKind::Name(name) = &node.kind {
-            visit_name(node.span, name, prog, inputs, seen, out);
+            visit_name(node.span, name, cx);
         }
     });
 }
 
-fn visit_name(
-    span: Span,
-    name: &str,
-    prog: &Program,
-    inputs: &HashSet<&str>,
-    seen: &mut HashSet<(Span, String)>,
-    out: &mut Vec<Diagnostic>,
-) {
+fn visit_name(span: Span, name: &str, cx: &mut TypoCx) {
+    let TypoCx {
+        prog,
+        inputs,
+        near,
+        seen,
+        out,
+    } = cx;
     if seen.contains(&(span, name.to_string())) {
         return;
     }
@@ -1006,37 +1051,18 @@ fn visit_name(
         return;
     }
 
-    let mut candidates: Vec<String> = prog.index.keys().cloned().collect();
-    candidates.extend(inputs.iter().map(|name| (*name).to_string()));
-    candidates.sort();
-    candidates.dedup();
-
-    let mut target: Option<&str> = None;
-    let mut ambiguous = false;
-    for candidate in &candidates {
-        if !one_edit_apart(name, candidate) {
-            continue;
-        }
-        let accessible = if inputs.contains(candidate.as_str()) {
-            matches!(prog.resolve_name(candidate, true), NameResolution::Input)
-        } else if prog.index.contains_key(candidate) {
-            matches!(
-                prog.resolve_name(candidate, false),
-                NameResolution::Stream(_)
-            )
-        } else {
-            false
-        };
-        if !accessible {
-            continue;
-        }
-        if target.is_some() {
-            ambiguous = true;
-            break;
-        }
-        target = Some(candidate);
-    }
-    let Some(target) = target.filter(|_| !ambiguous) else {
+    // An input shadows a stream of the same name, so such a stream is judged as an input.
+    let near_inputs = inputs.iter().copied().filter(|candidate| {
+        one_edit_apart(name, candidate)
+            && matches!(prog.resolve_name(candidate, true), NameResolution::Input)
+    });
+    let near_streams = near
+        .of(name)
+        .iter()
+        .copied()
+        .filter(|candidate| !inputs.contains(candidate));
+    let mut matches = near_inputs.chain(near_streams);
+    let (Some(target), None) = (matches.next(), matches.next()) else {
         return;
     };
 
