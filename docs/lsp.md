@@ -1,7 +1,7 @@
 # ISN language server
 
 Build with `cargo build --release`, or download a prebuilt `isn` from the
-[releases page](https://github.com/umayl/isn/releases) once a version is
+[releases page](https://github.com/isn-lang/isn/releases) once a version is
 tagged, then configure your editor to launch
 `target\release\isn lsp` using stdio. The server uses LSP Content-Length
 framing, UTF-16 positions and incremental document synchronization. Diagnostics
